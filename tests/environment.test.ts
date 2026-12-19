@@ -1,0 +1,3 @@
+import {it,expect} from 'vitest';import {Environment} from '../src/core/environment';import {Fog} from '../src/core/fog';
+it('advances day and weather only with valid simulation time',()=>{const e=new Environment();expect(e.hour).toBe(8);e.step(300);expect(e.hour).toBe(14);expect(e.weather).toBe('rain');e.step(0);e.step(NaN);expect(e.elapsed).toBe(300);e.step(900);expect(e.day).toBe(2);expect(e.hour).toBe(8);});
+it('retains exploration after vision leaves',()=>{const f=new Fog();expect(f.state(0,0)).toBe(0);f.update([{position:{x:0,z:0},radius:10}]);expect(f.state(0,0)).toBe(2);f.update([]);expect(f.state(0,0)).toBe(1);});
