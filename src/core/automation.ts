@@ -1,0 +1,30 @@
+import {Facilities} from './facilities';
+import {Production,products,type Product} from './production';
+export class Automation {
+ componentTarget=0;
+ readonly targets:Record<Product,number>={worker:0,light:0,heavy:0};
+ private progress=new Map<number,number>();
+ private elapsed=0;
+ constructor(readonly facilities:Facilities,readonly production:Production,readonly count:(kind:Product)=>number){}
+ step(dt:number){
+  if(!Number.isFinite(dt)||dt<=0)return;
+  const stock=this.facilities.construction.economy.stock;
+  const factories=this.facilities.completed.filter(s=>s.kind==='electronics');
+  for(const id of this.progress.keys())if(!factories.some(s=>s.id===id))this.progress.delete(id);
+  for(const f of factories){
+   if(stock.components>=this.componentTarget||stock.mineral<10||stock.energy<5)continue;
+   const p=(this.progress.get(f.id)??0)+dt*this.facilities.efficiency;
+   if(p>=4){stock.mineral-=10;stock.energy-=5;stock.components++;this.progress.set(f.id,0);}else this.progress.set(f.id,p);
+  }
+  this.elapsed+=dt;if(this.elapsed<1)return;this.elapsed=0;
+  const vehicles=this.facilities.completed.filter(s=>s.kind==='factory');
+  for(const kind of Object.keys(products) as Product[]){
+   const queued=[...this.production.queues.values()].flat().filter(o=>o.kind===kind).length;
+   if(this.count(kind)+queued>=this.targets[kind])continue;
+   if(stock.mineral<products[kind].cost)continue;
+   if(this.facilities.population+[...this.production.queues.values()].reduce((n,q)=>n+q.length,0)>=this.facilities.populationCap)break;
+   const f=vehicles.slice().sort((a,b)=>(this.production.queues.get(a.id)?.length??0)-(this.production.queues.get(b.id)?.length??0))[0];
+   if(f)this.production.enqueue(f.id,kind);
+  }
+ }
+}
