@@ -3,12 +3,14 @@ import {Economy} from './economy';
 export type BuildingKind='generator'|'supply'|'storage'|'factory'|'electronics'|'recovery'|'research'|'wall'|'turret'|'gate';
 export const buildings={generator:{label:'発電施設',cost:40,half:2,seconds:12},supply:{label:'供給施設',cost:30,half:2,seconds:10},storage:{label:'資源集積所',cost:35,half:2,seconds:12},factory:{label:'車両工場',cost:60,half:2,seconds:18},research:{label:'研究施設',cost:75,half:2,seconds:20},recovery:{label:'修理・復活施設',cost:65,half:2,seconds:18},electronics:{label:'電子部品工場',cost:50,half:2,seconds:15},gate:{label:'防衛ゲート',cost:20,half:1,seconds:8},wall:{label:'防衛壁',cost:8,half:1,seconds:4},turret:{label:'迎撃タレット',cost:45,half:1,seconds:12}};
 export const buildingHp:Record<BuildingKind,number>={generator:300,supply:250,storage:250,factory:500,electronics:350,recovery:450,research:400,wall:400,turret:220,gate:300};
-export interface Site {id:number;kind:BuildingKind;position:Position;progress:number;complete:boolean;obstacle:Obstacle;workers:Set<Entity>;open?:boolean;hp:number;maxHp:number}
+export interface Site {id:number;kind:BuildingKind;position:Position;progress:number;complete:boolean;obstacle:Obstacle;workers:Set<Entity>;open?:boolean;hp:number;maxHp:number;level:number}
 export class Construction{
  researchBonus=1;
  onWork:(id:Entity,amount:number)=>void=()=>{};
  readonly sites=new Map<number,Site>();private next=1;
  constructor(readonly world:World,readonly economy:Economy){}
+ upgradeCost(s:Site){return Math.ceil(buildings[s.kind].cost*(.5+.25*(s.level-1)));}
+ upgrade(id:number){const s=this.sites.get(id);if(!s?.complete)return false;const cost=this.upgradeCost(s);if(this.economy.stock.mineral<cost)return false;this.economy.stock.mineral-=cost;const ratio=s.hp/s.maxHp;s.level++;s.maxHp=buildingHp[s.kind]*(1+.15*Math.log(s.level));s.hp=s.maxHp*ratio;return true;}
  snap(p:Position){return {x:Math.round(p.x/2)*2,z:Math.round(p.z/2)*2};}
  wallLine(a:Position,b:Position){a=this.snap(a);b=this.snap(b);const dx=b.x-a.x,dz=b.z-a.z;const horizontal=Math.abs(dx)>=Math.abs(dz);const delta=horizontal?dx:dz;return Array.from({length:Math.min(51,Math.abs(delta)/2+1)},(_,i)=>({x:a.x+(horizontal?Math.sign(delta)*i*2:0),z:a.z+(horizontal?0:Math.sign(delta)*i*2)}));}
  reserveWallLine(a:Position,b:Position){const points=this.wallLine(a,b);if(points.some(p=>!this.valid('wall',p))||this.economy.stock.mineral<points.length*buildings.wall.cost)return [];return points.map(p=>this.reserve('wall',p)!).filter(Boolean);}
@@ -19,7 +21,7 @@ export class Construction{
  if(this.economy.deposits.some(d=>(d.renewable||d.remaining>0)&&Math.abs(p.x-d.position.x)<h+2&&Math.abs(p.z-d.position.z)<h+2))return false;
  for(const [id,q] of this.world.positions){const r=this.world.radii.get(id)!;if(Math.abs(p.x-q.x)<h+r&&Math.abs(p.z-q.z)<h+r)return false;}return true;}
  reserve(kind:BuildingKind,p:Position):Site|null{p=this.snap(p);const b=buildings[kind];if(!this.valid(kind,p)||this.economy.stock.mineral<b.cost)return null;
- this.economy.stock.mineral-=b.cost;const obstacle={...p,halfX:b.half,halfZ:b.half};const site:Site={id:this.next++,kind,position:p,progress:0,complete:false,obstacle,workers:new Set(),hp:buildingHp[kind],maxHp:buildingHp[kind]};this.sites.set(site.id,site);this.world.obstacles.push(obstacle);
+ this.economy.stock.mineral-=b.cost;const obstacle={...p,halfX:b.half,halfZ:b.half};const site:Site={id:this.next++,kind,position:p,progress:0,complete:false,obstacle,workers:new Set(),level:1,hp:buildingHp[kind],maxHp:buildingHp[kind]};this.sites.set(site.id,site);this.world.obstacles.push(obstacle);
  for(const [id,m] of this.world.motions)if(m.target)this.world.move(id,m.target);return site;}
  release(id:Entity){for(const s of this.sites.values())s.workers.delete(id);}
  assign(site:Site,id:Entity){if(site.complete||!this.economy.jobs.has(id))return;this.release(id);this.economy.manual(id);const m=this.world.motions.get(id);if(m){m.target=null;m.path=[];}site.workers.add(id);}
