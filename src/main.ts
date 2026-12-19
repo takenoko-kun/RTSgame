@@ -46,7 +46,7 @@ import {Economy,type Deposit} from './core/economy';
 import {World} from './core/world';
 import {FixedClock} from './core/clock';
 import './style.css';
-import {machine,headquarters,facility,constructionVisual,stats,type Kind} from './render/machines';
+import {disposeMachine,machine,headquarters,facility,constructionVisual,stats,type Kind} from './render/machines';
 const app=document.querySelector<HTMLElement>('#app')!;
 const renderer=new THREE.WebGLRenderer({antialias:true});
 const quality=new Quality();renderer.setPixelRatio(Math.min(devicePixelRatio,qualityPresets[quality.level].ratio));
