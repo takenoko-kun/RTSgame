@@ -40,3 +40,37 @@ export function headquarters():T.Group{
  for(const x of [-2.2,2.2])part(g,.9,.22,.1,x,1.9,-3.45,glow);
  return g;
 }
+
+export function facility(kind:import('../core/construction').BuildingKind):T.Group{
+ const root=new T.Group(),foundation=new T.Group(),frame=new T.Group(),equipment=new T.Group(),shell=new T.Group();
+ root.add(foundation,frame,equipment,shell);root.userData.stages=[foundation,frame,equipment,shell];
+ part(foundation,3.9,.24,3.9,0,.12,0,dark);
+ for(const x of [-1.65,1.65])for(const z of [-1.65,1.65]){part(frame,.24,2,.24,x,1.2,z,edge);part(frame,.35,.18,.35,x,.32,z,yellow);}
+ for(const z of [-1.65,1.65])part(frame,3.5,.2,.2,0,2.15,z,edge);
+ for(const x of [-1.65,1.65])part(frame,.2,.2,3.5,x,2.15,0,edge);
+ if(kind==='generator'){
+  for(const x of [-.85,.85]){cyl(equipment,.58,1.8,x,1.15,0,steel);for(const y of [.55,1.2,1.85])cyl(equipment,.63,.13,x,y,0,dark);cyl(equipment,.36,.12,x,2.12,0,glow);}
+  part(shell,3.3,.5,.7,0,.55,1.35,steel);part(shell,3.3,.16,.8,0,2.35,1.35,edge);
+ }else if(kind==='supply'){
+  for(const x of [-.85,.85]){part(equipment,1.35,1.7,2.6,x,1.1,0,steel);for(const z of [-.8,0,.8])part(equipment,1.42,.14,.12,x,1.95,z,dark);}
+  part(shell,3.4,.2,3.2,0,2.25,0,edge);
+ }else if(kind==='storage'){
+  for(const x of [-1,0,1])for(const z of [-.85,.25,1.35]){part(equipment,.82,.7,.85,x,.6,z,steel);part(equipment,.85,.08,.88,x,.99,z,yellow);}
+  part(shell,3.4,.22,.65,0,2.25,1.35,edge);
+ }else{
+  part(equipment,2.2,.3,2.5,0,.4,0,dark);
+  for(const x of [-1.3,1.3]){part(equipment,.55,1.4,1.6,x,.95,.25,steel);part(equipment,.25,.14,1.2,x,1.72,.25,glow);}
+  part(shell,3.5,.25,3.5,0,2.4,0,steel);
+  for(const x of [-1.65,1.65])part(shell,.25,1.9,3.4,x,1.2,0,steel);
+  part(shell,3.4,1.9,.25,0,1.2,1.65,steel);
+  if(kind==='electronics'){for(const x of [-.85,0,.85]){part(shell,.5,.55,1.5,x,2.8,0,dark);part(shell,.35,.08,1.2,x,3.1,0,glow);}}
+  else {part(shell,3.4,.4,.3,0,2.05,-1.65,dark);for(let i=0;i<8;i++)part(shell,.36,.12,.06,-1.26+i*.36,2.05,-1.83,i%2?dark:yellow);}
+ }
+ for(const x of [-1.45,1.45])part(shell,.3,.18,.08,x,.5,-1.82,glow);
+ root.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;}});
+ return root;
+}
+export function constructionVisual(root:T.Group,progress:number){
+ const stages=root.userData.stages as T.Group[];
+ for(let i=0;i<stages.length;i++){const p=T.MathUtils.clamp(progress*4-i,0,1);stages[i].visible=p>0||i===0;stages[i].scale.y=Math.max(.05,p);}
+}
