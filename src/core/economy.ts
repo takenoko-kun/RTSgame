@@ -9,7 +9,7 @@ export class Economy {
  extraDocks:Position[]=[];
  nearestDock(pos:Position){return [this.dock,...this.extraDocks].filter(p=>this.world.clear(p,.8)).sort((a,b)=>distance(pos,a)-distance(pos,b))[0]??this.dock;}
  readonly priorities:Record<Deposit['kind'],number>={mineral:2,energy:2,rare:1};
- setPriority(kind:Deposit['kind'],value:number){if(Number.isInteger(value)&&value>=0&&value<=3)this.priorities[kind]=value;}
+ setPriority(kind:Deposit['kind'],value:number){if(Number.isInteger(value)&&value>=0&&value<=3){this.priorities[kind]=value;for(const [id,j] of this.jobs){if(!j.auto||j.cargo>0)continue;j.deposit=null;j.timer=0;const m=this.world.motions.get(id);if(m){m.target=null;m.path=[];}}}}
  resume(id:Entity){const j=this.jobs.get(id);if(j){j.auto=true;j.deposit=null;j.timer=0;j.phase='idle';const m=this.world.motions.get(id);if(m){m.target=null;m.path=[];}}}
  constructor(readonly world:World,readonly deposits:Deposit[],readonly dock:Position){}
  register(id:Entity){this.jobs.set(id,{deposit:null,cargo:0,kind:'mineral',phase:'idle',timer:0,auto:true});}
