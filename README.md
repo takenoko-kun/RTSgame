@@ -12,3 +12,6 @@ Node.js 22を推奨。`npm install` → `npm run dev`。ビルドは `npm run bu
 - [検証記録](docs/TEST_REPORT.md)
 - [既知の問題](docs/KNOWN_ISSUES.md)
 - [変更履歴](CHANGELOG.md)
+
+## 開発版の公開準備
+Settings → Pages → Source: GitHub Actions を選択し、Pagesワークフローを実行。予定URL https://takenoko-kun.github.io/RTSgame/ （公開未確認）。
