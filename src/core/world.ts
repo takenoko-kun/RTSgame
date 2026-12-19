@@ -7,16 +7,16 @@ export class World {
  private nextId=1;
  readonly positions=new Map<Entity,Position>();
  readonly motions=new Map<Entity,Motion>();
- readonly radii=new Map<Entity,number>();
+ readonly radii=new Map<Entity,number>();readonly flying=new Set<Entity>();
  constructor(readonly obstacles:Obstacle[]=[],readonly limit=50){}
- spawn(position:Position,speed:number,radius=0):Entity {
-  if(!Number.isFinite(position.x)||!Number.isFinite(position.z)||!Number.isFinite(speed)||speed<0||!Number.isFinite(radius)||radius<0||!this.clear(position,radius))throw new Error("Invalid unit");
-  for(const [id,p] of this.positions)if(dist(p,position)<radius+this.radii.get(id)!)throw new Error("Occupied spawn");
-  const id=this.nextId++;this.positions.set(id,{...position});this.motions.set(id,{speed,target:null,path:[]});this.radii.set(id,radius);return id;
+ spawn(position:Position,speed:number,radius=0,flying=false):Entity {
+  if(!Number.isFinite(position.x)||!Number.isFinite(position.z)||!Number.isFinite(speed)||speed<0||!Number.isFinite(radius)||radius<0||!(flying?Math.abs(position.x)<=this.limit-radius&&Math.abs(position.z)<=this.limit-radius:this.clear(position,radius)))throw new Error("Invalid unit");
+  for(const [id,p] of this.positions)if(this.flying.has(id)===flying&&dist(p,position)<radius+this.radii.get(id)!)throw new Error("Occupied spawn");
+  const id=this.nextId++;this.positions.set(id,{...position});this.motions.set(id,{speed,target:null,path:[]});this.radii.set(id,radius);if(flying)this.flying.add(id);return id;
  }
  restore(positions:Map<Entity,Position>,motions:Map<Entity,Motion>,radii:Map<Entity,number>,nextId?:number){const copy=structuredClone({positions,motions,radii});let max=0;for(const [id,p] of copy.positions){const m=copy.motions.get(id),r=copy.radii.get(id);if(!Number.isSafeInteger(id)||id<=0||!Number.isFinite(p.x)||!Number.isFinite(p.z)||!m||!Number.isFinite(m.speed)||r===undefined||!Number.isFinite(r)||r<0)throw Error('Invalid saved entity');max=Math.max(max,id);}this.positions.clear();this.motions.clear();this.radii.clear();for(const [id,p] of copy.positions){this.positions.set(id,p);this.motions.set(id,copy.motions.get(id)!);this.radii.set(id,copy.radii.get(id)!);}this.nextId=Math.max(max+1,nextId??1);}
  get nextEntityId(){return this.nextId;}
- remove(id:Entity){this.positions.delete(id);this.motions.delete(id);this.radii.delete(id);}
+ remove(id:Entity){this.positions.delete(id);this.motions.delete(id);this.radii.delete(id);this.flying.delete(id);}
  clear(p:Position,r:number):boolean {
   return Math.abs(p.x)<=this.limit-r&&Math.abs(p.z)<=this.limit-r&&!this.obstacles.some(o=>Math.abs(p.x-o.x)<o.halfX+r&&Math.abs(p.z-o.z)<o.halfZ+r);
  }
@@ -55,12 +55,12 @@ export class World {
  }
  move(id:Entity,target:Position):void {
   const m=this.motions.get(id),p=this.positions.get(id);if(!m||!p||!Number.isFinite(target.x)||!Number.isFinite(target.z))return;
-  const path=this.route(p,target,this.radii.get(id)!);m.path=path??[];m.target=path?{...target}:null;
+  const r=this.radii.get(id)!;const path=this.flying.has(id)?(Math.abs(target.x)<=this.limit-r&&Math.abs(target.z)<=this.limit-r?[{...target}]:null):this.route(p,target,r);m.path=path??[];m.target=path?{...target}:null;
  }
  private free(id:Entity,a:Position,b:Position):boolean {
-  const r=this.radii.get(id)!;if(!this.segment(a,b,r))return false;
+  const r=this.radii.get(id)!;if(this.flying.has(id)?Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r:!this.segment(a,b,r))return false;
   const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
-  for(const [other,p] of this.positions){if(other===id)continue;const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;
+  for(const [other,p] of this.positions){if(other===id||this.flying.has(other)!==this.flying.has(id))continue;const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;
    if(Math.hypot(a.x+dx*t-p.x,a.z+dz*t-p.z)<r+this.radii.get(other)!-1e-8)return false;
   }return true;
  }
