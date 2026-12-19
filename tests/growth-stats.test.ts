@@ -1,0 +1,2 @@
+import {it,expect} from 'vitest';import {applyGrowth} from '../src/core/growth-stats';
+it('preserves damage ratio and scales from base',()=>{const f={team:1,hp:50,maxHp:100,damage:20,range:10,cooldown:1,remaining:0,projectileSpeed:10};const b={maxHp:100,damage:20};applyGrowth(f,b,1.2);applyGrowth(f,b,1.2);expect(f.hp).toBeCloseTo(60);expect(f.maxHp).toBeCloseTo(120);expect(f.damage).toBeCloseTo(24);f.hp=0;applyGrowth(f,b,1.5);expect(f.hp).toBe(0);});
