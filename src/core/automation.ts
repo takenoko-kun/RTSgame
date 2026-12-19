@@ -2,7 +2,7 @@ import {Facilities} from './facilities';
 import {Production,products,type Product} from './production';
 export class Automation {
  componentTarget=0;
- readonly targets:Record<Product,number>={worker:0,light:0,heavy:0};
+ readonly targets:Record<Product,number>={worker:0,light:0,heavy:0,scout:0};
  private progress=new Map<number,number>();
  private elapsed=0;
  constructor(readonly facilities:Facilities,readonly production:Production,readonly count:(kind:Product)=>number){}
