@@ -45,3 +45,5 @@ CI 50539534311 成功（作業予約まで）。最新司令部変更の CI 5053
 CI 50541125349 成功。施設修理と撤退復帰の回帰テスト追加、最新結果未確認。
 
 CI 50541266495: 55/56 tests passed; retreat return test omitted World.step, corrected test simulation. Retest pending. Pages run 50541125303 deploy 404: verify Pages enabled and GitHub Actions source.
+
+前線基地の領土拡張・解体による領土喪失の回帰テスト追加。最新CI未確認。
