@@ -1,8 +1,8 @@
 import {World,type Entity,type Position,type Obstacle} from './world';
 import {Economy} from './economy';
-export type BuildingKind='generator'|'supply'|'storage'|'factory'|'electronics'|'recovery'|'research'|'wall'|'turret'|'gate';
-export const buildings={generator:{label:'発電施設',cost:40,half:2,seconds:12},supply:{label:'供給施設',cost:30,half:2,seconds:10},storage:{label:'資源集積所',cost:35,half:2,seconds:12},factory:{label:'車両工場',cost:60,half:2,seconds:18},research:{label:'研究施設',cost:75,half:2,seconds:20},recovery:{label:'修理・復活施設',cost:65,half:2,seconds:18},electronics:{label:'電子部品工場',cost:50,half:2,seconds:15},gate:{label:'防衛ゲート',cost:20,half:1,seconds:8},wall:{label:'防衛壁',cost:8,half:1,seconds:4},turret:{label:'迎撃タレット',cost:45,half:1,seconds:12}};
-export const buildingHp:Record<BuildingKind,number>={generator:300,supply:250,storage:250,factory:500,electronics:350,recovery:450,research:400,wall:400,turret:220,gate:300};
+export type BuildingKind='generator'|'supply'|'storage'|'factory'|'electronics'|'recovery'|'research'|'outpost'|'wall'|'turret'|'gate';
+export const buildings={generator:{label:'発電施設',cost:40,half:2,seconds:12},supply:{label:'供給施設',cost:30,half:2,seconds:10},storage:{label:'資源集積所',cost:35,half:2,seconds:12},factory:{label:'車両工場',cost:60,half:2,seconds:18},outpost:{label:'前線基地',cost:120,half:3,seconds:30},research:{label:'研究施設',cost:75,half:2,seconds:20},recovery:{label:'修理・復活施設',cost:65,half:2,seconds:18},electronics:{label:'電子部品工場',cost:50,half:2,seconds:15},gate:{label:'防衛ゲート',cost:20,half:1,seconds:8},wall:{label:'防衛壁',cost:8,half:1,seconds:4},turret:{label:'迎撃タレット',cost:45,half:1,seconds:12}};
+export const buildingHp:Record<BuildingKind,number>={generator:300,supply:250,storage:250,factory:500,electronics:350,recovery:450,research:400,outpost:800,wall:400,turret:220,gate:300};
 export interface Site {id:number;kind:BuildingKind;position:Position;progress:number;complete:boolean;obstacle:Obstacle;workers:Set<Entity>;open?:boolean;hp:number;maxHp:number;level:number}
 export class Construction{
  researchBonus=1;
@@ -14,8 +14,10 @@ export class Construction{
  snap(p:Position){return {x:Math.round(p.x/2)*2,z:Math.round(p.z/2)*2};}
  wallLine(a:Position,b:Position){a=this.snap(a);b=this.snap(b);const dx=b.x-a.x,dz=b.z-a.z;const horizontal=Math.abs(dx)>=Math.abs(dz);const delta=horizontal?dx:dz;return Array.from({length:Math.min(51,Math.abs(delta)/2+1)},(_,i)=>({x:a.x+(horizontal?Math.sign(delta)*i*2:0),z:a.z+(horizontal?0:Math.sign(delta)*i*2)}));}
  reserveWallLine(a:Position,b:Position){const points=this.wallLine(a,b);if(points.some(p=>!this.valid('wall',p))||this.economy.stock.mineral<points.length*buildings.wall.cost)return [];return points.map(p=>this.reserve('wall',p)!).filter(Boolean);}
+ canClaim:(p:Position)=>boolean=()=>false;
+ owns(p:Position){return Math.hypot(p.x,p.z-8)<=25||[...this.sites.values()].some(s=>s.complete&&s.kind==='outpost'&&Math.hypot(p.x-s.position.x,p.z-s.position.z)<=25);}
  valid(kind:BuildingKind,p:Position){const h=buildings[kind].half;if(!Number.isFinite(p.x)||!Number.isFinite(p.z)||Math.abs(p.x)+h>this.world.limit||Math.abs(p.z)+h>this.world.limit)return false;
- if(Math.hypot(p.x,p.z-8)>25)return false;
+ if(!this.owns(p)&&!(kind==='outpost'&&this.canClaim(p)))return false;
  if(this.world.obstacles.some(o=>Math.abs(p.x-o.x)<h+o.halfX+((kind==='wall'||kind==='gate')?0:.1)&&Math.abs(p.z-o.z)<h+o.halfZ+((kind==='wall'||kind==='gate')?0:.1)))return false;
  if([...this.sites.values()].some(s=>Math.abs(p.x-s.position.x)<h+s.obstacle.halfX&&Math.abs(p.z-s.position.z)<h+s.obstacle.halfZ))return false;
  if(this.economy.deposits.some(d=>(d.renewable||d.remaining>0)&&Math.abs(p.x-d.position.x)<h+2&&Math.abs(p.z-d.position.z)<h+2))return false;
