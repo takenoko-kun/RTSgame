@@ -1,3 +1,4 @@
+import {MinHeap} from './min-heap';
 export type Entity = number;
 export interface Position { x:number; z:number }
 export interface Obstacle { x:number; z:number; halfX:number; halfZ:number }
@@ -41,20 +42,19 @@ export class World {
   if(this.segment(start,goal,r))return [{...goal}];
   const size=2,key=(p:Position)=>p.x+','+p.z;
   const origin={x:Math.round(start.x/size)*size,z:Math.round(start.z/size)*size};
-  const open=new Map<string,{p:Position,g:number,f:number}>();
+  let sequence=0;const open=new MinHeap<{key:string,p:Position,g:number,f:number,seq:number}>((a,b)=>a.f-b.f||a.seq-b.seq);
   const costs=new Map<string,number>(),parents=new Map<string,string>(),points=new Map<string,Position>();
   for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
    const p={x:origin.x+x*size,z:origin.z+z*size};if(!this.segment(start,p,r))continue;
-   const k=key(p),g=dist(start,p);open.set(k,{p,g,f:g+dist(p,goal)});costs.set(k,g);points.set(k,p);
+   const k=key(p),g=dist(start,p);open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});costs.set(k,g);points.set(k,p);
   }
   while(open.size){
-   let best:string|undefined;let score=Infinity;for(const [k,v] of open)if(v.f<score){best=k;score=v.f;}
-   if(best===undefined)break;const node=open.get(best)!;open.delete(best);
+   const node=open.pop()!;const best=node.key;if(node.g!==costs.get(best))continue;
    if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:string|undefined=best;while(k!==undefined){path.unshift(points.get(k)!);k=parents.get(k);}return path;}
    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
     const p={x:node.p.x+dx*size,z:node.p.z+dz*size};if(!this.segment(node.p,p,r))continue;
     const k=key(p),g=node.g+dist(node.p,p);if(g>=(costs.get(k)??Infinity))continue;
-    costs.set(k,g);parents.set(k,best);points.set(k,p);open.set(k,{p,g,f:g+dist(p,goal)});
+    costs.set(k,g);parents.set(k,best);points.set(k,p);open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});
    }
   }return null;
  }
