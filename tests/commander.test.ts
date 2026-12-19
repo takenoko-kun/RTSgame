@@ -1,0 +1,1 @@
+import {it,expect} from 'vitest';import {CommanderSkills} from '../src/core/commander';it('limits spending to earned points',()=>{const s=new CommanderSkills();expect(s.spend('combat',1)).toBe(false);expect(s.spend('combat',2)).toBe(true);expect(s.spend('support',2)).toBe(false);s.reset();expect(s.available(2)).toBe(1);});
