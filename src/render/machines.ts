@@ -26,7 +26,8 @@ export function machine(kind:Kind):T.Group{
   const tool=part(arm,.23,.23,.7,0,.55,-.68,edge);tool.rotation.x=.3;cyl(arm,.16,.45,0,.49,-1.03,dark,'z');root.userData.arm=arm;
  }else{
   const turret=new T.Group();turret.position.y=1.03;g.add(turret);cyl(turret,.52,.16,0,.02,0,dark);part(turret,.95,.42,.85,0,.26,0,steel);part(turret,.8,.08,.72,0,.51,0,edge);
-  const barrels=kind==='commander'?[-.23,.23]:[0];for(const x of barrels){cyl(turret,kind==='light'?.075:.12,1.05,x,.3,-.85,edge,'z');cyl(turret,.17,.22,x,.3,-1.38,dark,'z');}
+  const recoil=new T.Group();turret.add(recoil);root.userData.recoil=recoil;
+  const barrels=kind==='commander'?[-.23,.23]:[0];for(const x of barrels){cyl(recoil,kind==='light'?.075:.12,1.05,x,.3,-.85,edge,'z');cyl(recoil,.17,.22,x,.3,-1.38,dark,'z');}
   root.userData.turret=turret;
   if(kind==='commander'){for(const side of [-1,1]){part(g,.36,.5,.85,side*.65,1.15,.6,dark);part(g,.25,.08,.55,side*.65,1.45,.6,glow);}cyl(g,.035,.85,.55,1.45,.72,edge);part(g,.18,.13,.18,.55,1.9,.72,glow);}
  }
