@@ -13,7 +13,7 @@ export class Automation {
   for(const id of this.progress.keys())if(!factories.some(s=>s.id===id))this.progress.delete(id);
   for(const f of factories){
    if(stock.components>=this.componentTarget||stock.mineral<10||stock.energy<5)continue;
-   const p=(this.progress.get(f.id)??0)+dt*this.facilities.efficiency;
+   const p=(this.progress.get(f.id)??0)+dt*this.facilities.efficiencyFor(f.id);
    if(p>=4){stock.mineral-=10;stock.energy-=5;stock.components++;this.progress.set(f.id,0);}else this.progress.set(f.id,p);
   }
   this.elapsed+=dt;if(this.elapsed<1)return;this.elapsed=0;
