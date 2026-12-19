@@ -1,0 +1,33 @@
+import {World,type Entity,type Position} from './world';
+export type Resource='mineral'|'energy'|'rare'|'components';
+export interface Deposit {id:number;kind:Exclude<Resource,'components'>;position:Position;remaining:number;renewable:boolean}
+export interface Job {deposit:number|null;cargo:number;kind:Resource;phase:'idle'|'travel'|'gather'|'return';timer:number;auto:boolean}
+const distance=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.z-b.z);
+export class Economy {
+ readonly stock:Record<Resource,number>={mineral:100,energy:50,rare:0,components:0};
+ readonly jobs=new Map<Entity,Job>();
+ constructor(readonly world:World,readonly deposits:Deposit[],readonly dock:Position){}
+ register(id:Entity){this.jobs.set(id,{deposit:null,cargo:0,kind:'mineral',phase:'idle',timer:0,auto:true});}
+ manual(id:Entity){const j=this.jobs.get(id);if(j){j.auto=false;j.phase='idle';j.deposit=null;j.timer=0;}}
+ assign(id:Entity,deposit:number){const j=this.jobs.get(id);if(!j||!this.deposits.some(d=>d.id===deposit))return;j.auto=true;j.deposit=deposit;j.phase='idle';j.timer=0;}
+ private approach(id:Entity,p:Position,range:number):boolean{
+  const pos=this.world.positions.get(id)!;if(distance(pos,p)<=range)return true;
+  if(this.world.motions.get(id)?.target)return false;
+  const angle=Math.atan2(pos.z-p.z,pos.x-p.x);
+  for(let i=0;i<12;i++){const a=angle+i*Math.PI/6;const goal={x:p.x+Math.cos(a)*range*.8,z:p.z+Math.sin(a)*range*.8};if(!this.world.clear(goal,this.world.radii.get(id)!))continue;this.world.move(id,goal);if(this.world.motions.get(id)?.target)break;}
+  return false;
+ }
+ step(dt:number){
+  if(!Number.isFinite(dt)||dt<=0)return;
+  for(const [id,j] of this.jobs){
+   const pos=this.world.positions.get(id);if(!pos){this.jobs.delete(id);continue;}if(!j.auto)continue;
+   if(j.cargo>0&&j.phase!=='gather'){j.phase='return';if(this.approach(id,this.dock,2.5)){this.stock[j.kind]+=j.cargo;j.cargo=0;j.phase='idle';const m=this.world.motions.get(id)!;m.target=null;m.path=[];}continue;}
+   let d=this.deposits.find(d=>d.id===j.deposit&&(d.renewable||d.remaining>0));
+   if(!d){d=this.deposits.filter(d=>d.renewable||d.remaining>0).sort((a,b)=>distance(pos,a.position)-distance(pos,b.position))[0];j.deposit=d?.id??null;j.timer=0;}
+   if(!d){j.phase='idle';continue;}
+   j.phase='travel';if(!this.approach(id,d.position,2.2))continue;
+   const m=this.world.motions.get(id)!;m.target=null;m.path=[];j.phase='gather';j.timer+=dt;
+   if(j.timer>=2){j.timer=0;const amount=d.renewable?10:Math.min(10,d.remaining);if(!d.renewable)d.remaining-=amount;j.cargo=amount;j.kind=d.kind;j.phase='return';}
+  }
+ }
+}
