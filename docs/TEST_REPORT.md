@@ -17,3 +17,5 @@ Node 22.16.0 / npm 10.9.2。npm registryへの名前解決が EAI_AGAIN で失�
 第6回：車輪・岩群・Pagesワークフロー追加。第5回以降のCI結果およびブラウザ操作・描画・公開状態は未確認。
 
 第6回CI run 50508597619 success、Pages run 50508597640 failure（原因未調査）。0.2資源テスト3件追加、今回CI・ブラウザ未確認。
+
+0.2第2回CI run 50508842521 success。Pages run 50508597640 はbuild成功、deploy失敗。第3回建築テスト3件追加、今回未確認。
