@@ -1,0 +1,1 @@
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#26352c;color:#e5efed;font:14px system-ui}canvas{display:block}aside{position:fixed;left:12px;top:12px;background:#14232ddd;border:1px solid #587480;border-radius:8px;padding:12px;display:grid;gap:6px;pointer-events:none}aside span{font-size:12px}output{color:#8fe3bb}
