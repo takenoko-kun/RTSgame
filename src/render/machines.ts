@@ -1,6 +1,6 @@
 import * as T from 'three';
-export type Kind='worker'|'light'|'heavy'|'commander'|'scout'|'walker';
-export const stats:Record<Kind,{radius:number,speed:number,label:string,scale:number}>={walker:{radius:1.6,speed:4.8,label:'多脚型戦闘機',scale:1},scout:{radius:.64,speed:9,label:'高速偵察車',scale:.4},worker:{radius:.8,speed:4,label:'万能作業機',scale:.5},light:{radius:1.36,speed:6,label:'軽装甲戦闘車',scale:.85},heavy:{radius:2.08,speed:3,label:'重装甲戦車',scale:1.3},commander:{radius:3.44,speed:2.5,label:'大型指揮官機',scale:2.15}};
+export type Kind='worker'|'light'|'heavy'|'commander'|'scout'|'walker'|'artillery';
+export const stats:Record<Kind,{radius:number,speed:number,label:string,scale:number}>={artillery:{radius:2.24,speed:2.8,label:'長距離砲撃車',scale:1.4},walker:{radius:1.6,speed:4.8,label:'多脚型戦闘機',scale:1},scout:{radius:.64,speed:9,label:'高速偵察車',scale:.4},worker:{radius:.8,speed:4,label:'万能作業機',scale:.5},light:{radius:1.36,speed:6,label:'軽装甲戦闘車',scale:.85},heavy:{radius:2.08,speed:3,label:'重装甲戦車',scale:1.3},commander:{radius:3.44,speed:2.5,label:'大型指揮官機',scale:2.15}};
 const mat=(color:number,metalness=.45)=>new T.MeshStandardMaterial({color,metalness,roughness:.65});
 const steel=mat(0x8299a6),edge=mat(0xb2c3cb),dark=mat(0x293842),rubber=mat(0x20282b,.1),yellow=mat(0xc9a13b),glow=new T.MeshStandardMaterial({color:0x72e4ef,emissive:0x237c8b,emissiveIntensity:1.4});
 const geometries=new Map<string,T.BufferGeometry>();
@@ -11,7 +11,7 @@ function stripe(g:T.Group,x:number,y:number,z:number){for(let i=0;i<5;i++)part(g
 export function machine(kind:Kind):T.Group{
  const root=new T.Group(),g=new T.Group();root.add(g);g.scale.setScalar(stats[kind].scale);
  const wheels:T.Group[]=[];root.userData.wheels=wheels;
- const tracked=kind==='heavy'||kind==='commander';
+ const tracked=kind==='heavy'||kind==='commander'||kind==='artillery';
  part(g,1.65,.48,2.15,0,.58,0,steel);part(g,1.45,.18,1.85,0,.91,.03,edge);
  for(const side of [-1,1]){
   if(tracked){part(g,.42,.58,2.35,side*.88,.34,0,rubber);for(let i=0;i<8;i++){part(g,.45,.07,.13,side*.88,.65,-1.05+i*.3,dark);cyl(g,.24,.08,side*1.12,.34,-.9+i*.25,edge,'x');}}
@@ -29,7 +29,7 @@ export function machine(kind:Kind):T.Group{
   const turret=new T.Group();turret.position.y=1.03;g.add(turret);cyl(turret,.52,.16,0,.02,0,dark);part(turret,.95,.42,.85,0,.26,0,steel);part(turret,.8,.08,.72,0,.51,0,edge);
   const recoil=new T.Group();turret.add(recoil);root.userData.recoil=recoil;
   const barrels=kind==='commander'?[-.23,.23]:[0];for(const x of barrels){cyl(recoil,kind==='light'?.075:.12,1.05,x,.3,-.85,edge,'z');cyl(recoil,.17,.22,x,.3,-1.38,dark,'z');}
-  root.userData.turret=turret;
+  if(kind==='artillery'){recoil.rotation.x=.45;for(const x of [-.65,.65])part(g,.35,.28,1.5,x,1.1,.3,dark);}root.userData.turret=turret;
   if(kind==='commander'){for(const side of [-1,1]){part(g,.36,.5,.85,side*.65,1.15,.6,dark);part(g,.25,.08,.55,side*.65,1.45,.6,glow);}cyl(g,.035,.85,.55,1.45,.72,edge);part(g,.18,.13,.18,.55,1.9,.72,glow);}
  }
  return root;
