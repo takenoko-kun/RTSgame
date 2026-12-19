@@ -1,0 +1,2 @@
+import {it,expect} from 'vitest';import {World} from '../src/core/world';import {Economy} from '../src/core/economy';import {Construction} from '../src/core/construction';
+it('destroys wall and clears obstacle without refund',()=>{const w=new World(),e=new Economy(w,[],{x:0,z:0}),c=new Construction(w,e);const s=c.reserve('wall',{x:0,z:0})!;s.complete=true;c.damage(s.id,100);expect(s.hp).toBe(300);c.damage(s.id,300);expect(c.sites.has(s.id)).toBe(false);expect(w.obstacles).not.toContain(s.obstacle);expect(e.stock.mineral).toBe(92);});
