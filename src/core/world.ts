@@ -14,6 +14,8 @@ export class World {
   for(const [id,p] of this.positions)if(dist(p,position)<radius+this.radii.get(id)!)throw new Error("Occupied spawn");
   const id=this.nextId++;this.positions.set(id,{...position});this.motions.set(id,{speed,target:null,path:[]});this.radii.set(id,radius);return id;
  }
+ restore(positions:Map<Entity,Position>,motions:Map<Entity,Motion>,radii:Map<Entity,number>,nextId?:number){const copy=structuredClone({positions,motions,radii});let max=0;for(const [id,p] of copy.positions){const m=copy.motions.get(id),r=copy.radii.get(id);if(!Number.isSafeInteger(id)||id<=0||!Number.isFinite(p.x)||!Number.isFinite(p.z)||!m||!Number.isFinite(m.speed)||r===undefined||!Number.isFinite(r)||r<0)throw Error('Invalid saved entity');max=Math.max(max,id);}this.positions.clear();this.motions.clear();this.radii.clear();for(const [id,p] of copy.positions){this.positions.set(id,p);this.motions.set(id,copy.motions.get(id)!);this.radii.set(id,copy.radii.get(id)!);}this.nextId=Math.max(max+1,nextId??1);}
+ get nextEntityId(){return this.nextId;}
  remove(id:Entity){this.positions.delete(id);this.motions.delete(id);this.radii.delete(id);}
  clear(p:Position,r:number):boolean {
   return Math.abs(p.x)<=this.limit-r&&Math.abs(p.z)<=this.limit-r&&!this.obstacles.some(o=>Math.abs(p.x-o.x)<o.halfX+r&&Math.abs(p.z-o.z)<o.halfZ+r);
