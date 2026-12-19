@@ -9,6 +9,8 @@ export class Construction{
  onWork:(id:Entity,amount:number)=>void=()=>{};
  readonly sites=new Map<number,Site>();private next=1;
  constructor(readonly world:World,readonly economy:Economy){}
+ restore(sites:Map<number,Site>,nextId?:number){const copy=structuredClone(sites);let max=0;for(const [id,s] of copy){if(id!==s.id||!Number.isSafeInteger(id)||id<=0||!Object.hasOwn(buildings,s.kind)||!Number.isFinite(s.position.x)||!Number.isFinite(s.position.z)||!Number.isFinite(s.progress)||s.progress<0||s.progress>1)throw Error('Invalid saved site');max=Math.max(max,id);}for(const s of this.sites.values()){const i=this.world.obstacles.indexOf(s.obstacle);if(i>=0)this.world.obstacles.splice(i,1);}this.sites.clear();for(const [id,s] of copy){this.sites.set(id,s);if(!(s.kind==='gate'&&s.open))this.world.obstacles.push(s.obstacle);}this.next=Math.max(max+1,nextId??1);}
+ get nextSiteId(){return this.next;}
  upgradeCost(s:Site){return Math.ceil(buildings[s.kind].cost*(.5+.25*(s.level-1)));}
  upgrade(id:number){const s=this.sites.get(id);if(!s?.complete)return false;const cost=this.upgradeCost(s);if(this.economy.stock.mineral<cost)return false;this.economy.stock.mineral-=cost;const ratio=s.hp/s.maxHp;s.level++;s.maxHp=buildingHp[s.kind]*(1+.15*Math.log(s.level));s.hp=s.maxHp*ratio;return true;}
  snap(p:Position){return {x:Math.round(p.x/2)*2,z:Math.round(p.z/2)*2};}
