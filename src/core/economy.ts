@@ -6,6 +6,7 @@ const distance=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.z-b.z);
 export class Economy {
  readonly stock:Record<Resource,number>={mineral:100,energy:50,rare:0,components:0};
  readonly jobs=new Map<Entity,Job>();
+ researchBonus=1;
  onDelivery:(id:Entity,amount:number)=>void=()=>{};
  extraDocks:Position[]=[];
  nearestDock(pos:Position){return [this.dock,...this.extraDocks].filter(p=>this.world.clear(p,.8)).sort((a,b)=>distance(pos,a)-distance(pos,b))[0]??this.dock;}
@@ -32,7 +33,7 @@ export class Economy {
    if(!d){d=this.deposits.filter(d=>(d.renewable||d.remaining>0)&&this.priorities[d.kind]>0).sort((a,b)=>this.priorities[b.kind]-this.priorities[a.kind]||distance(pos,a.position)-distance(pos,b.position))[0];j.deposit=d?.id??null;j.timer=0;}
    if(!d){j.phase='idle';continue;}
    j.phase='travel';if(!this.approach(id,d.position,2.2))continue;
-   const m=this.world.motions.get(id)!;m.target=null;m.path=[];j.phase='gather';j.timer+=dt;
+   const m=this.world.motions.get(id)!;m.target=null;m.path=[];j.phase='gather';j.timer+=dt*this.researchBonus;
    if(j.timer>=2){j.timer=0;const amount=d.renewable?10:Math.min(10,d.remaining);if(!d.renewable)d.remaining-=amount;j.cargo=amount;j.kind=d.kind;j.phase='return';}
   }
  }
