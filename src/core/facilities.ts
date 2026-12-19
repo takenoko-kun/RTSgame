@@ -9,7 +9,8 @@ export class Facilities {
  get powerDemand(){return 5+this.completed.filter(s=>s.kind!=='generator').length*5;}
  get efficiency(){return Math.min(1,this.powerSupply/this.powerDemand);}
  get populationCap(){return 12+this.completed.filter(s=>s.kind==='supply').length*8;}
- get population(){return this.construction.world.positions.size;}
+ populationCount:()=>number=()=>this.construction.world.positions.size;
+ get population(){return this.populationCount();}
  get canProduce(){return this.population<this.populationCap;}
  sync(){for(const id of this.priorities.keys())if(!this.construction.sites.has(id))this.priorities.delete(id);this.construction.economy.extraDocks=this.completed.filter(s=>s.kind==='storage').map(s=>({x:s.position.x,z:s.position.z-3.5}));}
 }
