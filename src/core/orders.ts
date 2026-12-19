@@ -1,8 +1,11 @@
 import {World,type Position,type Entity} from './world';
+export type Order={kind:'move';position:Position}|{kind:'attack';target:Entity};
 export class Orders {
- readonly queues=new Map<Entity,Position[]>();
- constructor(readonly world:World,readonly start:(id:Entity,p:Position)=>void){}
- append(id:Entity,p:Position){if(!this.world.positions.has(id)||!Number.isFinite(p.x)||!Number.isFinite(p.z))return false;const q=this.queues.get(id)??[];if(q.length>=64)return false;q.push({...p});this.queues.set(id,q);return true;}
+ readonly queues=new Map<Entity,Order[]>();
+ constructor(readonly world:World,readonly start:(id:Entity,p:Position)=>void,readonly attack:(id:Entity,target:Entity)=>void=()=>{},readonly busy:(id:Entity)=>boolean=()=>false){}
+ private push(id:Entity,order:Order){if(!this.world.positions.has(id))return false;const q=this.queues.get(id)??[];if(q.length>=64)return false;q.push(order);this.queues.set(id,q);return true;}
+ append(id:Entity,p:Position){return Number.isFinite(p.x)&&Number.isFinite(p.z)&&this.push(id,{kind:'move',position:{...p}});}
+ appendAttack(id:Entity,target:Entity){return id!==target&&this.world.positions.has(target)&&this.push(id,{kind:'attack',target});}
  clear(id:Entity){this.queues.delete(id);}
- step(){for(const [id,q] of this.queues){if(!this.world.positions.has(id)){this.clear(id);continue;}if(this.world.motions.get(id)?.target)continue;const p=q.shift();if(p)this.start(id,p);if(!q.length)this.clear(id);}}
+ step(){for(const [id,q] of this.queues){if(!this.world.positions.has(id)){this.clear(id);continue;}if(this.world.motions.get(id)?.target||this.busy(id))continue;const o=q.shift();if(o?.kind==='move')this.start(id,o.position);else if(o?.kind==='attack'&&this.world.positions.has(o.target))this.attack(id,o.target);if(!q.length)this.clear(id);}}
 }
