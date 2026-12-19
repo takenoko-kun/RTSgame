@@ -1,6 +1,6 @@
 import * as T from 'three';
-export type Kind='worker'|'light'|'heavy'|'commander'|'scout';
-export const stats:Record<Kind,{radius:number,speed:number,label:string,scale:number}>={scout:{radius:.64,speed:9,label:'高速偵察車',scale:.4},worker:{radius:.8,speed:4,label:'万能作業機',scale:.5},light:{radius:1.36,speed:6,label:'軽装甲戦闘車',scale:.85},heavy:{radius:2.08,speed:3,label:'重装甲戦車',scale:1.3},commander:{radius:3.44,speed:2.5,label:'大型指揮官機',scale:2.15}};
+export type Kind='worker'|'light'|'heavy'|'commander'|'scout'|'walker';
+export const stats:Record<Kind,{radius:number,speed:number,label:string,scale:number}>={walker:{radius:1.6,speed:4.8,label:'多脚型戦闘機',scale:1},scout:{radius:.64,speed:9,label:'高速偵察車',scale:.4},worker:{radius:.8,speed:4,label:'万能作業機',scale:.5},light:{radius:1.36,speed:6,label:'軽装甲戦闘車',scale:.85},heavy:{radius:2.08,speed:3,label:'重装甲戦車',scale:1.3},commander:{radius:3.44,speed:2.5,label:'大型指揮官機',scale:2.15}};
 const mat=(color:number,metalness=.45)=>new T.MeshStandardMaterial({color,metalness,roughness:.65});
 const steel=mat(0x8299a6),edge=mat(0xb2c3cb),dark=mat(0x293842),rubber=mat(0x20282b,.1),yellow=mat(0xc9a13b),glow=new T.MeshStandardMaterial({color:0x72e4ef,emissive:0x237c8b,emissiveIntensity:1.4});
 const geometries=new Map<string,T.BufferGeometry>();
@@ -15,10 +15,11 @@ export function machine(kind:Kind):T.Group{
  part(g,1.65,.48,2.15,0,.58,0,steel);part(g,1.45,.18,1.85,0,.91,.03,edge);
  for(const side of [-1,1]){
   if(tracked){part(g,.42,.58,2.35,side*.88,.34,0,rubber);for(let i=0;i<8;i++){part(g,.45,.07,.13,side*.88,.65,-1.05+i*.3,dark);cyl(g,.24,.08,side*1.12,.34,-.9+i*.25,edge,'x');}}
-  else for(const z of [-.78,0,.78]){const wheel=new T.Group();wheel.position.set(side*.92,.32,z);g.add(wheel);cyl(wheel,.31,.24,0,0,0,rubber,'x');cyl(wheel,.18,.26,0,0,0,edge,'x');for(let i=0;i<6;i++){const a=i*Math.PI/3;part(wheel,.03,.065,.065,side*.14,Math.cos(a)*.12,Math.sin(a)*.12,dark);}wheels.push(wheel);}
+  else if(kind!=='walker')for(const z of [-.78,0,.78]){const wheel=new T.Group();wheel.position.set(side*.92,.32,z);g.add(wheel);cyl(wheel,.31,.24,0,0,0,rubber,'x');cyl(wheel,.18,.26,0,0,0,edge,'x');for(let i=0;i<6;i++){const a=i*Math.PI/3;part(wheel,.03,.065,.065,side*.14,Math.cos(a)*.12,Math.sin(a)*.12,dark);}wheels.push(wheel);}
   part(g,.22,.27,1.65,side*.78,.8,0,steel);part(g,.08,.12,.55,side*.91,.82,.35,glow);
   for(let i=0;i<4;i++)part(g,.16,.04,.07,side*.57,1.02,.35+i*.13,dark);
  }
+ if(kind==='walker'){const legs:T.Group[]=[];for(const side of [-1,1])for(const z of [-.78,0,.78]){const leg=new T.Group();leg.position.set(side*.72,.65,z);g.add(leg);const upper=part(leg,.65,.18,.2,side*.29,.08,0,steel);upper.rotation.z=side*.25;cyl(leg,.15,.23,side*.57,.13,0,edge,'z');const lower=part(leg,.18,.7,.2,side*.68,-.17,0,dark);lower.rotation.z=side*.4;part(leg,.32,.12,.36,side*.8,-.52,0,edge);legs.push(leg);}root.userData.legs=legs;}
  part(g,.7,.12,.09,0,.68,-1.1,glow);stripe(g,-.28,.99,-.78);
  if(kind==='scout'){part(g,.9,.45,1.1,0,1.15,0,dark);cyl(g,.07,1.4,0,1.8,.25,edge);const dish=part(g,1.1,.15,.55,0,2.45,.25,glow);dish.rotation.x=.35;part(g,.45,.18,.12,0,1.2,-.6,glow);}else if(kind==='worker'){
   part(g,.8,.46,.72,0,1.12,.42,dark);part(g,.68,.07,.55,0,1.39,.42,edge);
