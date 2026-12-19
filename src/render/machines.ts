@@ -1,6 +1,6 @@
 import * as T from 'three';
-export type Kind='worker'|'light'|'heavy'|'commander'|'scout'|'walker'|'artillery';
-export const stats:Record<Kind,{radius:number,speed:number,label:string,scale:number}>={artillery:{radius:2.24,speed:2.8,label:'長距離砲撃車',scale:1.4},walker:{radius:1.6,speed:4.8,label:'多脚型戦闘機',scale:1},scout:{radius:.64,speed:9,label:'高速偵察車',scale:.4},worker:{radius:.8,speed:4,label:'万能作業機',scale:.5},light:{radius:1.36,speed:6,label:'軽装甲戦闘車',scale:.85},heavy:{radius:2.08,speed:3,label:'重装甲戦車',scale:1.3},commander:{radius:3.44,speed:2.5,label:'大型指揮官機',scale:2.15}};
+export type Kind='worker'|'light'|'heavy'|'commander'|'scout'|'walker'|'artillery'|'aircraft';
+export const stats:Record<Kind,{radius:number,speed:number,label:string,scale:number}>={aircraft:{radius:1.6,speed:11,label:'航空戦闘機',scale:1},artillery:{radius:2.24,speed:2.8,label:'長距離砲撃車',scale:1.4},walker:{radius:1.6,speed:4.8,label:'多脚型戦闘機',scale:1},scout:{radius:.64,speed:9,label:'高速偵察車',scale:.4},worker:{radius:.8,speed:4,label:'万能作業機',scale:.5},light:{radius:1.36,speed:6,label:'軽装甲戦闘車',scale:.85},heavy:{radius:2.08,speed:3,label:'重装甲戦車',scale:1.3},commander:{radius:3.44,speed:2.5,label:'大型指揮官機',scale:2.15}};
 const mat=(color:number,metalness=.45)=>new T.MeshStandardMaterial({color,metalness,roughness:.65});
 const steel=mat(0x8299a6),edge=mat(0xb2c3cb),dark=mat(0x293842),rubber=mat(0x20282b,.1),yellow=mat(0xc9a13b),glow=new T.MeshStandardMaterial({color:0x72e4ef,emissive:0x237c8b,emissiveIntensity:1.4});
 const geometries=new Map<string,T.BufferGeometry>();
@@ -10,7 +10,7 @@ function cyl(g:T.Group,r:number,l:number,x:number,y:number,z:number,m:T.Material
 function stripe(g:T.Group,x:number,y:number,z:number){for(let i=0;i<5;i++)part(g,.11,.045,.24,x+i*.11,y,z,i%2?dark:yellow);}
 export function machine(kind:Kind):T.Group{
  const root=new T.Group(),g=new T.Group();root.add(g);g.scale.setScalar(stats[kind].scale);
- const wheels:T.Group[]=[];root.userData.wheels=wheels;
+ const wheels:T.Group[]=[];root.userData.wheels=wheels;if(kind==='aircraft'){part(g,.85,.55,2.5,0,.4,0,steel);part(g,3,.15,1.1,0,.4,.25,edge);for(const x of [-1.05,1.05]){cyl(g,.25,.9,x,.42,.45,dark,'z');cyl(g,.17,.08,x,.42,.94,glow,'z');}part(g,.55,.25,.8,0,.76,-.45,glow);part(g,.12,.8,.65,0,.8,.95,steel);return root;}
  const tracked=kind==='heavy'||kind==='commander'||kind==='artillery';
  part(g,1.65,.48,2.15,0,.58,0,steel);part(g,1.45,.18,1.85,0,.91,.03,edge);
  for(const side of [-1,1]){
