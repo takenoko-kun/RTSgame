@@ -1,0 +1,2 @@
+import {it,expect} from 'vitest';import {Achievements} from '../src/core/achievements';
+it('unlocks tiers once and never decreases rank',()=>{const a=new Achievements(),m={population:25,buildings:5,kills:10,research:5,explored:100,outposts:1,bossWins:1};expect(a.update(m)).toHaveLength(8);const rank=a.rank;expect(a.update(m)).toEqual([]);a.update({...m,population:0,buildings:0});expect(a.rank).toBeGreaterThanOrEqual(rank);});
