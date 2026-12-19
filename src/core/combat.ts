@@ -6,6 +6,7 @@ export class Combat {
  readonly fighters=new Map<Entity,Fighter>();
  readonly shots=new Map<number,Shot>();
  private next=1;
+ fireFrom(position:Position,target:Entity,damage:number,speed:number){const shot:Shot={id:this.next++,source:-1,target,team:1,damage,speed,position:{...position}};this.shots.set(shot.id,shot);}
  fireDefense(source:number,p:Position,range:number,damage:number):Entity|undefined{let target:Entity|undefined,best=range;for(const [id,f] of this.fighters){if(f.team===1)continue;const q=this.world.positions.get(id);if(!q)continue;const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz);if(d<=1.5||d>best)continue;const k=1.45/Math.max(Math.abs(dx),Math.abs(dz));if(k>=1)continue;const start={x:p.x+dx*k,z:p.z+dz*k};if(!this.world.segment(start,q,0))continue;target=id;best=d;}if(target===undefined)return;const q=this.world.positions.get(target)!;const dx=q.x-p.x,dz=q.z-p.z,k=1.45/Math.max(Math.abs(dx),Math.abs(dz));const shot:Shot={id:this.next++,source,target,team:1,damage,speed:18,position:{x:p.x+dx*k,z:p.z+dz*k}};this.shots.set(shot.id,shot);return target;}
  onFire:(shot:Shot)=>void=()=>{};
  onImpact:(position:Position)=>void=()=>{};
