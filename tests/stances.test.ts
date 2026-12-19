@@ -1,0 +1,4 @@
+import {it,expect} from 'vitest';import {World} from '../src/core/world';import {Combat} from '../src/core/combat';
+const stats={maxHp:100,damage:10,range:5,cooldown:1,projectileSpeed:10};
+it('defender does not pursue enemies beyond home radius',()=>{const w=new World(),a=w.spawn({x:0,z:0},4),b=w.spawn({x:20,z:0},0),c=new Combat(w);c.register(a,{...stats,team:1});c.register(b,{...stats,team:2,damage:0});c.setStance(a,'defensive');c.step(.5);expect(w.motions.get(a)?.target).toBeNull();});
+it('aggressive unit respects manual movement',()=>{const w=new World(),a=w.spawn({x:0,z:0},4),b=w.spawn({x:10,z:0},0),c=new Combat(w);c.register(a,{...stats,team:1});c.register(b,{...stats,team:2,damage:0});c.setStance(a,'aggressive');c.clearOrder(a);w.move(a,{x:-10,z:0});c.step(.5);expect(w.motions.get(a)?.target).toEqual({x:-10,z:0});});
