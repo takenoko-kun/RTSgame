@@ -1,5 +1,5 @@
 import {Facilities} from './facilities';
-import {Production,products,type Product} from './production';
+import {Production,products,factoryFor,type Product} from './production';
 export class Automation {
  componentTarget=0;
  readonly targets:Record<Product,number>={worker:0,light:0,heavy:0,scout:0,walker:0,artillery:0,aircraft:0,drone:0};
@@ -17,13 +17,13 @@ export class Automation {
    if(p>=4){stock.mineral-=10;stock.energy-=5;stock.components++;this.progress.set(f.id,0);}else this.progress.set(f.id,p);
   }
   this.elapsed+=dt;if(this.elapsed<1)return;this.elapsed=0;
-  const vehicles=this.facilities.completed.filter(s=>s.kind==='factory'&&(this.production.queues.get(s.id)?.length??0)<20);
+  const vehicles=this.facilities.completed.filter(s=>(s.kind==='factory'||s.kind==='airfactory')&&(this.production.queues.get(s.id)?.length??0)<20);
   for(const kind of Object.keys(products) as Product[]){
    const queued=[...this.production.queues.values()].flat().filter(o=>o.kind===kind).length;
    if(this.count(kind)+queued>=this.targets[kind])continue;
    if(stock.mineral<products[kind].cost)continue;
    if(this.facilities.population+[...this.production.queues.values()].reduce((n,q)=>n+q.length,0)>=this.facilities.populationCap)break;
-   const f=vehicles.filter(s=>(this.production.queues.get(s.id)?.length??0)<20).sort((a,b)=>(this.production.queues.get(a.id)?.length??0)-(this.production.queues.get(b.id)?.length??0))[0];
+   const f=vehicles.filter(s=>s.kind===factoryFor(kind)&&(this.production.queues.get(s.id)?.length??0)<20).sort((a,b)=>(this.production.queues.get(a.id)?.length??0)-(this.production.queues.get(b.id)?.length??0))[0];
    if(f)this.production.enqueue(f.id,kind);
   }
  }
