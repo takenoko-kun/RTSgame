@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {Economy,type Deposit} from './core/economy';
 import {World} from './core/world';
 import {FixedClock} from './core/clock';
 import './style.css';
@@ -29,6 +30,10 @@ const obstacles=[{x:0,z:-13,halfX:7,halfZ:2},{x:15,z:4,halfX:3,halfZ:5},{x:-16,z
 const world=new World([...obstacles,{x:0,z:8,halfX:3.9,halfZ:3.9}]),clock=new FixedClock();
 const hq=headquarters();hq.position.set(0,0,8);scene.add(hq);hq.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;}});
 for(const o of obstacles){const rock=new THREE.Group();const base=new THREE.Mesh(new THREE.BoxGeometry(o.halfX*2,.65,o.halfZ*2),new THREE.MeshStandardMaterial({color:0x666b5d,roughness:1}));base.position.y=.325;rock.add(base);for(let i=0;i<Math.ceil(o.halfX*o.halfZ);i++){const stone=new THREE.Mesh(new THREE.DodecahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(.12,.07,.32+random()*.15),roughness:1}));stone.scale.set(.6+random(),.65+random(),.6+random());stone.position.set((random()-.5)*Math.max(0,o.halfX*2-2),.7,(random()-.5)*Math.max(0,o.halfZ*2-2));stone.rotation.y=random()*6.28;rock.add(stone);}rock.position.set(o.x,0,o.z);rock.traverse(n=>{if(n instanceof THREE.Mesh){n.castShadow=true;n.receiveShadow=true;}});scene.add(rock);}
+const deposits:Deposit[]=[{id:1,kind:'mineral',position:{x:-9,z:-9},remaining:500,renewable:false},{id:2,kind:'energy',position:{x:10,z:10},remaining:0,renewable:true},{id:3,kind:'rare',position:{x:11,z:-14},remaining:200,renewable:false}];
+const economy=new Economy(world,deposits,{x:0,z:2});
+const resourceMeshes=new Map<number,THREE.Group>();
+for(const d of deposits){const g=new THREE.Group();g.position.set(d.position.x,0,d.position.z);const color=d.kind==='mineral'?0x8faec9:d.kind==='energy'?0x53e6c4:0xc59af2;const mat=new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.2,roughness:.5});for(let i=0;i<5;i++){const m=new THREE.Mesh(new THREE.OctahedronGeometry(.55+i*.12),mat);m.scale.y=1.5;m.position.set(Math.cos(i*2.4)*.8,.8,Math.sin(i*2.4)*.8);m.castShadow=true;g.add(m);}scene.add(g);resourceMeshes.set(d.id,g);}
 const meshes=new Map<number,THREE.Group>();
 const roster:{kind:Kind,x:number,z:number}[]=[
  ...Array.from({length:6},(_,i)=>({kind:'worker' as const,x:-8+i*2.1,z:1})),
@@ -36,14 +41,15 @@ const roster:{kind:Kind,x:number,z:number}[]=[
 ];
 for(const u of roster){
  const st=stats[u.kind],id=world.spawn({x:u.x,z:u.z},st.speed,st.radius);
+ if(u.kind==='worker'){economy.register(id);economy.assign(id,1+Math.floor((id-1)/2));}
  const g=machine(u.kind);
  const ring=new THREE.Mesh(new THREE.RingGeometry(st.radius*.94,st.radius,32),new THREE.MeshBasicMaterial({color:0x75e2ae,side:THREE.DoubleSide}));
  ring.rotation.x=-Math.PI/2;ring.position.y=.05;ring.name='selection';ring.visible=false;g.add(ring);
  g.position.set(u.x,0,u.z);g.traverse(o=>{if(o instanceof THREE.Mesh&&o.name!=='selection'){o.castShadow=true;o.receiveShadow=true;}});g.userData.entity=id;g.userData.label=st.label;g.userData.scale=st.scale;scene.add(g);meshes.set(id,g);
 }
-const hud=document.createElement('aside');hud.innerHTML='<strong>RTSgame / Ver.0.1 試作</strong><span>左ドラッグ：範囲選択　右クリック：移動　WASD：カメラ　QE：回転　Space：停止</span><output></output>';app.append(hud);
+const hud=document.createElement('aside');hud.innerHTML='<strong>RTSgame / Ver.0.2 試作</strong><span>左ドラッグ：範囲選択　右クリック：移動　WASD：カメラ　QE：回転　Space：停止</span><output></output>';app.append(hud);
 const out=hud.querySelector('output')!;
-const controls=document.createElement('section');controls.className='controls';controls.innerHTML='<span>機械文明 ｜ 開発試作</span><span>稼働ユニット 9</span><div class="speeds"></div>';app.append(controls);
+const controls=document.createElement('section');controls.className='controls';controls.innerHTML='<span>機械文明 ｜ 開発試作</span><span>稼働ユニット 9</span><div class="speeds"></div>';app.append(controls);const stock=document.createElement('div');stock.className='stock';controls.prepend(stock);
 const selected=new Set<number>();let speed=1;
 const speedButtons=new Map<number,HTMLButtonElement>();for(const value of [0,1,2,4,10]){const b=document.createElement('button');b.textContent=value===0?'停止':value+'×';b.onclick=()=>{speed=value;b.blur();};controls.querySelector('.speeds')!.append(b);speedButtons.set(value,b);}
 const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
@@ -55,7 +61,7 @@ let drag:{x:number,y:number,id:number}|null=null;
 function refreshSelection(){for(const [id,g] of meshes)g.getObjectByName('selection')!.visible=selected.has(id);}
 canvas.addEventListener('pointerdown',e=>{
  if(e.button===0){drag={x:e.clientX,y:e.clientY,id:e.pointerId};canvas.setPointerCapture(e.pointerId);}
- else if(e.button===2&&selected.size){cast(e);const hit=ray.intersectObject(ground)[0];if(hit){const ids=[...selected],cols=Math.ceil(Math.sqrt(ids.length)),spacing=Math.max(...ids.map(id=>world.radii.get(id)!))*2+.4;ids.forEach((id,i)=>world.move(id,{x:THREE.MathUtils.clamp(hit.point.x+(i%cols-(cols-1)/2)*spacing,-48,48),z:THREE.MathUtils.clamp(hit.point.z+(Math.floor(i/cols)-(Math.ceil(ids.length/cols)-1)/2)*spacing,-48,48)}));}}
+ else if(e.button===2&&selected.size){cast(e);const hit=ray.intersectObject(ground)[0];if(hit){const ids=[...selected],cols=Math.ceil(Math.sqrt(ids.length)),spacing=Math.max(...ids.map(id=>world.radii.get(id)!))*2+.4;ids.forEach((id,i)=>{const deposit=deposits.find(d=>Math.hypot(d.position.x-hit.point.x,d.position.z-hit.point.z)<2);if(deposit&&economy.jobs.has(id)){economy.assign(id,deposit.id);const m=world.motions.get(id)!;m.target=null;m.path=[];return;}economy.manual(id);world.move(id,{x:THREE.MathUtils.clamp(hit.point.x+(i%cols-(cols-1)/2)*spacing,-48,48),z:THREE.MathUtils.clamp(hit.point.z+(Math.floor(i/cols)-(Math.ceil(ids.length/cols)-1)/2)*spacing,-48,48)});});}}
 });
 canvas.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const x=Math.min(drag.x,e.clientX),y=Math.min(drag.y,e.clientY),w=Math.abs(drag.x-e.clientX),h=Math.abs(drag.y-e.clientY);if(Math.hypot(w,h)>5){Object.assign(marquee.style,{display:'block',left:x+'px',top:y+'px',width:w+'px',height:h+'px'});}});
 canvas.addEventListener('pointerup',e=>{
@@ -76,4 +82,4 @@ renderer.domElement.addEventListener('wheel',e=>{e.preventDefault();camera.zoom=
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h);const a=w/h;camera.left=-12*a;camera.right=12*a;camera.top=12;camera.bottom=-12;camera.updateProjectionMatrix();}
 window.addEventListener('resize',resize);resize();
 let last=performance.now();document.addEventListener('visibilitychange',()=>{last=performance.now();clock.reset();});
-renderer.setAnimationLoop(now=>{const dt=(now-last)/1000;last=now;if(!document.hidden){moveCamera(dt);clock.advance(dt,speed,t=>world.step(t));}for(const [id,g] of meshes){const p=world.positions.get(id)!;const dx=p.x-g.position.x,dz=p.z-g.position.z;const distance=Math.hypot(dx,dz);if(distance>.001){const target=Math.atan2(-dx,-dz);const delta=Math.atan2(Math.sin(target-g.rotation.y),Math.cos(target-g.rotation.y));g.rotation.y+=delta*Math.min(1,Math.max(0,dt)*12);g.userData.travel=(g.userData.travel??0)+distance;for(const wheel of (g.userData.wheels as THREE.Group[]))wheel.rotation.x-=distance/(.31*g.userData.scale);const arm=g.userData.arm as THREE.Group|undefined;if(arm)arm.rotation.x=Math.sin(g.userData.travel*5)*.045;}g.position.set(p.x,0,p.z);}out.value= speed===0?'停止中': '選択: '+selected.size+'体'+(selected.size===1?' / '+meshes.get([...selected][0])?.userData.label:'');for(const [value,b] of speedButtons)b.setAttribute('aria-pressed',String(value===speed));renderer.render(scene,camera);});
+renderer.setAnimationLoop(now=>{const dt=(now-last)/1000;last=now;if(!document.hidden){moveCamera(dt);clock.advance(dt,speed,t=>{world.step(t);economy.step(t);});}for(const [id,g] of meshes){const p=world.positions.get(id)!;const dx=p.x-g.position.x,dz=p.z-g.position.z;const distance=Math.hypot(dx,dz);if(distance>.001){const target=Math.atan2(-dx,-dz);const delta=Math.atan2(Math.sin(target-g.rotation.y),Math.cos(target-g.rotation.y));g.rotation.y+=delta*Math.min(1,Math.max(0,dt)*12);g.userData.travel=(g.userData.travel??0)+distance;for(const wheel of (g.userData.wheels as THREE.Group[]))wheel.rotation.x-=distance/(.31*g.userData.scale);const arm=g.userData.arm as THREE.Group|undefined;if(arm)arm.rotation.x=Math.sin(g.userData.travel*5)*.045;}g.position.set(p.x,0,p.z);}out.value= speed===0?'停止中': '選択: '+selected.size+'体'+(selected.size===1?' / '+meshes.get([...selected][0])?.userData.label:'');stock.textContent='鉱物 '+economy.stock.mineral+' ｜ エネルギー '+economy.stock.energy+' ｜ 希少鉱石 '+economy.stock.rare+' ｜ 電子部品 '+economy.stock.components;for(const d of deposits)resourceMeshes.get(d.id)!.visible=d.renewable||d.remaining>0;for(const [value,b] of speedButtons)b.setAttribute('aria-pressed',String(value===speed));renderer.render(scene,camera);});
