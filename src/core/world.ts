@@ -1,31 +1,77 @@
 export type Entity = number;
-export interface Position { x: number; z: number }
-export interface Motion { speed: number; target: Position | null }
+export interface Position { x:number; z:number }
+export interface Obstacle { x:number; z:number; halfX:number; halfZ:number }
+export interface Motion { speed:number; target:Position|null; path:Position[] }
+const dist=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.z-b.z);
 export class World {
-  private nextId = 1;
-  readonly positions = new Map<Entity, Position>();
-  readonly motions = new Map<Entity, Motion>();
-  spawn(position: Position, speed: number): Entity {
-    if (!Number.isFinite(position.x) || !Number.isFinite(position.z) || !Number.isFinite(speed) || speed < 0) throw new Error("Invalid unit");
-    const id = this.nextId++;
-    this.positions.set(id, {...position});
-    this.motions.set(id, {speed, target:null});
-    return id;
+ private nextId=1;
+ readonly positions=new Map<Entity,Position>();
+ readonly motions=new Map<Entity,Motion>();
+ readonly radii=new Map<Entity,number>();
+ constructor(readonly obstacles:Obstacle[]=[],readonly limit=50){}
+ spawn(position:Position,speed:number,radius=0):Entity {
+  if(!Number.isFinite(position.x)||!Number.isFinite(position.z)||!Number.isFinite(speed)||speed<0||!Number.isFinite(radius)||radius<0||!this.clear(position,radius))throw new Error("Invalid unit");
+  for(const [id,p] of this.positions)if(dist(p,position)<radius+this.radii.get(id)!)throw new Error("Occupied spawn");
+  const id=this.nextId++;this.positions.set(id,{...position});this.motions.set(id,{speed,target:null,path:[]});this.radii.set(id,radius);return id;
+ }
+ remove(id:Entity){this.positions.delete(id);this.motions.delete(id);this.radii.delete(id);}
+ clear(p:Position,r:number):boolean {
+  return Math.abs(p.x)<=this.limit-r&&Math.abs(p.z)<=this.limit-r&&!this.obstacles.some(o=>Math.abs(p.x-o.x)<o.halfX+r&&Math.abs(p.z-o.z)<o.halfZ+r);
+ }
+ segment(a:Position,b:Position,r:number):boolean {
+  if(!this.clear(a,r)||!this.clear(b,r))return false;
+  for(const o of this.obstacles){
+   let lo=0,hi=1;
+   for(const [start,end,min,max] of [[a.x,b.x,o.x-o.halfX-r,o.x+o.halfX+r],[a.z,b.z,o.z-o.halfZ-r,o.z+o.halfZ+r]]){
+    const d=end-start;if(Math.abs(d)<1e-10){if(start<min||start>max){lo=2;break;}continue;}
+    const t1=(min-start)/d,t2=(max-start)/d;lo=Math.max(lo,Math.min(t1,t2));hi=Math.min(hi,Math.max(t1,t2));if(lo>hi)break;
+   }
+   if(lo<=hi)return false;
+  }return true;
+ }
+ route(start:Position,goal:Position,r:number):Position[]|null {
+  if(!this.clear(goal,r))return null;
+  if(this.segment(start,goal,r))return [{...goal}];
+  const size=2,key=(p:Position)=>p.x+','+p.z;
+  const origin={x:Math.round(start.x/size)*size,z:Math.round(start.z/size)*size};
+  const open=new Map<string,{p:Position,g:number,f:number}>();
+  const costs=new Map<string,number>(),parents=new Map<string,string>(),points=new Map<string,Position>();
+  for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
+   const p={x:origin.x+x*size,z:origin.z+z*size};if(!this.segment(start,p,r))continue;
+   const k=key(p),g=dist(start,p);open.set(k,{p,g,f:g+dist(p,goal)});costs.set(k,g);points.set(k,p);
   }
-  remove(id: Entity): void { this.positions.delete(id); this.motions.delete(id); }
-  move(id: Entity, target: Position): void {
-    const motion = this.motions.get(id);
-    if (motion && Number.isFinite(target.x) && Number.isFinite(target.z)) motion.target = {...target};
+  while(open.size){
+   let best:string|undefined;let score=Infinity;for(const [k,v] of open)if(v.f<score){best=k;score=v.f;}
+   if(best===undefined)break;const node=open.get(best)!;open.delete(best);
+   if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:string|undefined=best;while(k!==undefined){path.unshift(points.get(k)!);k=parents.get(k);}return path;}
+   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+    const p={x:node.p.x+dx*size,z:node.p.z+dz*size};if(!this.segment(node.p,p,r))continue;
+    const k=key(p),g=node.g+dist(node.p,p);if(g>=(costs.get(k)??Infinity))continue;
+    costs.set(k,g);parents.set(k,best);points.set(k,p);open.set(k,{p,g,f:g+dist(p,goal)});
+   }
+  }return null;
+ }
+ move(id:Entity,target:Position):void {
+  const m=this.motions.get(id),p=this.positions.get(id);if(!m||!p||!Number.isFinite(target.x)||!Number.isFinite(target.z))return;
+  const path=this.route(p,target,this.radii.get(id)!);m.path=path??[];m.target=path?{...target}:null;
+ }
+ private free(id:Entity,a:Position,b:Position):boolean {
+  const r=this.radii.get(id)!;if(!this.segment(a,b,r))return false;
+  const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
+  for(const [other,p] of this.positions){if(other===id)continue;const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;
+   if(Math.hypot(a.x+dx*t-p.x,a.z+dz*t-p.z)<r+this.radii.get(other)!-1e-8)return false;
+  }return true;
+ }
+ step(dt:number):void {
+  if(!Number.isFinite(dt)||dt<=0)return;
+  for(const [id,m] of this.motions){const p=this.positions.get(id);if(!p||!m.target)continue;let travel=m.speed*dt;
+   while(m.path.length&&travel>0){const goal=m.path[0],d=dist(p,goal);if(d<1e-8){m.path.shift();continue;}
+    const step=Math.min(travel,d),dx=(goal.x-p.x)/d,dz=(goal.z-p.z)/d;
+    const next={x:p.x+dx*step,z:p.z+dz*step};
+    if(this.free(id,p,next)){Object.assign(p,next);travel-=step;if(step>=d-1e-8)m.path.shift();}
+    else {const r=this.radii.get(id)!;const side=Math.min(step,.2);for(const sign of [1,-1]){const q={x:p.x-dz*side*sign,z:p.z+dx*side*sign};if(this.free(id,p,q)&&this.segment(q,goal,r)){Object.assign(p,q);break;}}break;}
+   }
+   if(!m.path.length)m.target=null;
   }
-  step(dt: number): void {
-    if (!Number.isFinite(dt) || dt <= 0) return;
-    for (const [id,m] of this.motions) {
-      const p = this.positions.get(id);
-      if (!p || !m.target) continue;
-      const dx=m.target.x-p.x, dz=m.target.z-p.z, d=Math.hypot(dx,dz);
-      const travel=m.speed*dt;
-      if (d<=travel || d<1e-8) { Object.assign(p,m.target); m.target=null; }
-      else { p.x+=dx/d*travel; p.z+=dz/d*travel; }
-    }
-  }
+ }
 }
