@@ -1,7 +1,7 @@
 import {World,type Entity,type Position,type Obstacle} from './world';
 import {Economy} from './economy';
-export type BuildingKind='generator'|'supply'|'storage'|'factory';
-export const buildings={generator:{label:'発電施設',cost:40,half:2,seconds:12},supply:{label:'供給施設',cost:30,half:2,seconds:10},storage:{label:'資源集積所',cost:35,half:2,seconds:12},factory:{label:'車両工場',cost:60,half:2,seconds:18}};
+export type BuildingKind='generator'|'supply'|'storage'|'factory'|'electronics';
+export const buildings={generator:{label:'発電施設',cost:40,half:2,seconds:12},supply:{label:'供給施設',cost:30,half:2,seconds:10},storage:{label:'資源集積所',cost:35,half:2,seconds:12},factory:{label:'車両工場',cost:60,half:2,seconds:18},electronics:{label:'電子部品工場',cost:50,half:2,seconds:15}};
 export interface Site {id:number;kind:BuildingKind;position:Position;progress:number;complete:boolean;obstacle:Obstacle;workers:Set<Entity>}
 export class Construction{
  readonly sites=new Map<number,Site>();private next=1;
