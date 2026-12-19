@@ -1,7 +1,7 @@
 import {Facilities} from './facilities';
 import type {Position} from './world';
-export type Product='worker'|'light'|'heavy';
-export const products={worker:{label:'万能作業機',cost:20,time:6},light:{label:'軽装甲戦闘車',cost:35,time:10},heavy:{label:'重装甲戦車',cost:55,time:15}};
+export type Product='worker'|'light'|'heavy'|'scout';
+export const products={scout:{label:'高速偵察車',cost:25,time:7},worker:{label:'万能作業機',cost:20,time:6},light:{label:'軽装甲戦闘車',cost:35,time:10},heavy:{label:'重装甲戦車',cost:55,time:15}};
 export interface Order{ id:number;kind:Product;progress:number;reserved:boolean;squad?:number }
 export class Production{
  researchBonus=1;
