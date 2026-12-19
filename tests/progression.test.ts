@@ -1,0 +1,3 @@
+import {it,expect} from 'vitest';import {Progression} from '../src/core/progression';
+it('shares type experience but not individual levels',()=>{const p=new Progression();p.register(1,'light','A');p.register(2,'light','B');p.gain(1,100);expect(p.individuals.get(1)?.level).toBe(2);expect(p.individuals.get(2)?.level).toBe(1);expect(p.shared.get('light')?.level).toBe(2);expect(p.multiplier(2)).toBeGreaterThan(1);});
+it('caps individual growth while shared growth continues',()=>{const p=new Progression();p.register(1,'light','A');p.gain(1,100000);expect(p.individuals.get(1)?.level).toBe(30);expect(p.shared.get('light')!.level).toBeGreaterThan(30);});
