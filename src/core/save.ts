@@ -1,0 +1,12 @@
+export interface SaveRecord<T=unknown>{slot:string;version:number;savedAt:number;payload:T}
+export const SAVE_VERSION=1;
+export function rotateBackups<T>(previous:SaveRecord<T>|undefined,backups:SaveRecord<T>[]):SaveRecord<T>[]{return previous?[previous,...backups].slice(0,3):backups.slice(0,3);}
+interface Slot<T>{slot:string;current:SaveRecord<T>;backups:SaveRecord<T>[]}
+export class SaveStore<T>{
+ private db?:Promise<IDBDatabase>;
+ private open(){return this.db??=new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open('RTSgame-saves',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('civilizations'))r.result.createObjectStore('civilizations',{keyPath:'slot'});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+ async write(slot:string,payload:T){if(!slot.trim())throw Error('Invalid slot');const db=await this.open();return new Promise<void>((resolve,reject)=>{const tx=db.transaction('civilizations','readwrite'),store=tx.objectStore('civilizations'),r=store.get(slot);r.onsuccess=()=>{const old=r.result as Slot<T>|undefined;store.put({slot,current:{slot,version:SAVE_VERSION,savedAt:Date.now(),payload},backups:rotateBackups(old?.current,old?.backups??[])});};tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('Save aborted'));});}
+ async read(slot:string){const db=await this.open();return new Promise<SaveRecord<T>|undefined>((resolve,reject)=>{const r=db.transaction('civilizations').objectStore('civilizations').get(slot);r.onsuccess=()=>resolve((r.result as Slot<T>|undefined)?.current);r.onerror=()=>reject(r.error);});}
+ async list(){const db=await this.open();return new Promise<{slot:string;savedAt:number;version:number}[]>((resolve,reject)=>{const r=db.transaction('civilizations').objectStore('civilizations').getAll();r.onsuccess=()=>resolve((r.result as Slot<T>[]).map(s=>({slot:s.slot,savedAt:s.current.savedAt,version:s.current.version})));r.onerror=()=>reject(r.error);});}
+}
+export class Autosave<T>{private elapsed=0;private pending=false;constructor(readonly store:SaveStore<T>,readonly slot:string,readonly snapshot:()=>T,readonly report:(error?:unknown)=>void=()=>{}){} async step(realSeconds:number){if(!Number.isFinite(realSeconds)||realSeconds<=0)return;this.elapsed+=realSeconds;if(this.elapsed<30||this.pending)return;this.elapsed=0;this.pending=true;try{await this.store.write(this.slot,this.snapshot());this.report();}catch(e){this.report(e);}finally{this.pending=false;}}}
