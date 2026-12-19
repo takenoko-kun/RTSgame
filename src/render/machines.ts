@@ -1,6 +1,6 @@
 import * as T from 'three';
-export type Kind='worker'|'light'|'heavy'|'commander';
-export const stats:Record<Kind,{radius:number,speed:number,label:string,scale:number}>={worker:{radius:.8,speed:4,label:'万能作業機',scale:.5},light:{radius:1.36,speed:6,label:'軽装甲戦闘車',scale:.85},heavy:{radius:2.08,speed:3,label:'重装甲戦車',scale:1.3},commander:{radius:3.44,speed:2.5,label:'大型指揮官機',scale:2.15}};
+export type Kind='worker'|'light'|'heavy'|'commander'|'scout';
+export const stats:Record<Kind,{radius:number,speed:number,label:string,scale:number}>={scout:{radius:.64,speed:9,label:'高速偵察車',scale:.4},worker:{radius:.8,speed:4,label:'万能作業機',scale:.5},light:{radius:1.36,speed:6,label:'軽装甲戦闘車',scale:.85},heavy:{radius:2.08,speed:3,label:'重装甲戦車',scale:1.3},commander:{radius:3.44,speed:2.5,label:'大型指揮官機',scale:2.15}};
 const mat=(color:number,metalness=.45)=>new T.MeshStandardMaterial({color,metalness,roughness:.65});
 const steel=mat(0x8299a6),edge=mat(0xb2c3cb),dark=mat(0x293842),rubber=mat(0x20282b,.1),yellow=mat(0xc9a13b),glow=new T.MeshStandardMaterial({color:0x72e4ef,emissive:0x237c8b,emissiveIntensity:1.4});
 const geometries=new Map<string,T.BufferGeometry>();
@@ -20,7 +20,7 @@ export function machine(kind:Kind):T.Group{
   for(let i=0;i<4;i++)part(g,.16,.04,.07,side*.57,1.02,.35+i*.13,dark);
  }
  part(g,.7,.12,.09,0,.68,-1.1,glow);stripe(g,-.28,.99,-.78);
- if(kind==='worker'){
+ if(kind==='scout'){part(g,.9,.45,1.1,0,1.15,0,dark);cyl(g,.07,1.4,0,1.8,.25,edge);const dish=part(g,1.1,.15,.55,0,2.45,.25,glow);dish.rotation.x=.35;part(g,.45,.18,.12,0,1.2,-.6,glow);}else if(kind==='worker'){
   part(g,.8,.46,.72,0,1.12,.42,dark);part(g,.68,.07,.55,0,1.39,.42,edge);
   const arm=new T.Group();arm.position.set(0,1.02,-.3);g.add(arm);cyl(arm,.16,.48,0,.05,0,edge,'x');const beam=part(arm,.24,.78,.24,0,.3,-.27,steel);beam.rotation.x=-.65;
   const tool=part(arm,.23,.23,.7,0,.55,-.68,edge);tool.rotation.x=.3;cyl(arm,.16,.45,0,.49,-1.03,dark,'z');root.userData.arm=arm;
