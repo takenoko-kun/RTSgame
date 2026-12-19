@@ -3,3 +3,5 @@
 .controls{position:fixed;bottom:12px;left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#14232ded;border:1px solid #587480;border-radius:8px;padding:12px;color:#dce8ec}.speeds{display:flex;gap:6px}.speeds button{font:inherit;color:inherit;background:#293e49;border:1px solid #587480;border-radius:4px;padding:6px 12px;cursor:pointer}.speeds button[aria-pressed=true]{background:#527e79;border-color:#a4e0c7}.speeds button:focus-visible{outline:2px solid #a4e0c7}
 
 .minimap{position:absolute;right:12px;top:12px;width:180px;height:180px;z-index:12;border:1px solid #70858a;border-radius:6px;cursor:crosshair;touch-action:none;image-rendering:pixelated;}
+
+.base-panel{position:absolute;right:12px;top:202px;z-index:12;width:180px;max-height:30vh;overflow:auto;padding:8px;background:#17252de8;color:#e0ecee;border:1px solid #526b73;border-radius:6px;font-size:12px}.base-panel div{display:flex;gap:4px;margin-top:4px}.base-panel button:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
