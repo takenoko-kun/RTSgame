@@ -1,7 +1,7 @@
 import {Facilities} from './facilities';
 import type {Position} from './world';
-export type Product='worker'|'light'|'heavy'|'scout'|'walker'|'artillery'|'aircraft';
-export const products={aircraft:{label:'航空戦闘機',cost:90,time:22},artillery:{label:'長距離砲撃車',cost:80,time:20},walker:{label:'多脚型戦闘機',cost:45,time:12},scout:{label:'高速偵察車',cost:25,time:7},worker:{label:'万能作業機',cost:20,time:6},light:{label:'軽装甲戦闘車',cost:35,time:10},heavy:{label:'重装甲戦車',cost:55,time:15}};
+export type Product='worker'|'light'|'heavy'|'scout'|'walker'|'artillery'|'aircraft'|'drone';
+export const products={drone:{label:'支援ドローン',cost:50,time:14},aircraft:{label:'航空戦闘機',cost:90,time:22},artillery:{label:'長距離砲撃車',cost:80,time:20},walker:{label:'多脚型戦闘機',cost:45,time:12},scout:{label:'高速偵察車',cost:25,time:7},worker:{label:'万能作業機',cost:20,time:6},light:{label:'軽装甲戦闘車',cost:35,time:10},heavy:{label:'重装甲戦車',cost:55,time:15}};
 export interface Order{ id:number;kind:Product;progress:number;reserved:boolean;squad?:number }
 export class Production{
  researchBonus=1;
