@@ -17,7 +17,9 @@ const light=new THREE.DirectionalLight(0xffffff,2); light.position.set(15,30,10)
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(100,100),new THREE.MeshStandardMaterial({color:0x647b50}));
 ground.rotation.x=-Math.PI/2;scene.add(ground);
 const grid=new THREE.GridHelper(100,50,0x53654c,0x53654c);grid.position.y=.02;scene.add(grid);
-const world=new World(),clock=new FixedClock();
+const obstacles=[{x:0,z:-13,halfX:7,halfZ:2},{x:15,z:4,halfX:3,halfZ:5},{x:-16,z:5,halfX:3,halfZ:4}];
+const world=new World(obstacles),clock=new FixedClock();
+for(const o of obstacles){const rock=new THREE.Mesh(new THREE.BoxGeometry(o.halfX*2,2.5,o.halfZ*2),new THREE.MeshStandardMaterial({color:0x77796d,roughness:1}));rock.position.set(o.x,1.25,o.z);scene.add(rock);}
 const meshes=new Map<number,THREE.Group>();
 const steel=new THREE.MeshStandardMaterial({color:0x8ca7b5,metalness:.4,roughness:.6});
 const dark=new THREE.MeshStandardMaterial({color:0x344550});
@@ -26,7 +28,7 @@ function box(w:number,h:number,d:number,x:number,y:number,z:number,mat:THREE.Mat
  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);parent.add(m);
 }
 for(let i=0;i<9;i++){
- const id=world.spawn({x:(i%3-1)*4,z:(Math.floor(i/3)-1)*4},4);
+ const id=world.spawn({x:(i%3-1)*4,z:(Math.floor(i/3)-1)*4},4,1.8);
  const g=new THREE.Group();box(2.2,.65,2.7,0,.65,0,steel,g);
  box(.55,.65,2.9,-1,.35,0,dark,g);box(.55,.65,2.9,1,.35,0,dark,g);
  box(1.2,.55,1.3,0,1.2,0,steel,g);box(.23,.23,1.6,0,1.3,-1,steel,g);
@@ -68,4 +70,4 @@ renderer.domElement.addEventListener('wheel',e=>{e.preventDefault();camera.zoom=
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h);const a=w/h;camera.left=-12*a;camera.right=12*a;camera.top=12;camera.bottom=-12;camera.updateProjectionMatrix();}
 window.addEventListener('resize',resize);resize();
 let last=performance.now();document.addEventListener('visibilitychange',()=>{last=performance.now();clock.reset();});
-renderer.setAnimationLoop(now=>{const dt=(now-last)/1000;last=now;if(!document.hidden){moveCamera(dt);clock.advance(dt,speed,t=>world.step(t));}for(const [id,g] of meshes){const p=world.positions.get(id)!;g.position.set(p.x,0,p.z);}out.value= speed===0?'停止中': '選択: '+selected.size+'体';renderer.render(scene,camera);});
+renderer.setAnimationLoop(now=>{const dt=(now-last)/1000;last=now;if(!document.hidden){moveCamera(dt);clock.advance(dt,speed,t=>world.step(t));}for(const [id,g] of meshes){const p=world.positions.get(id)!;const dx=p.x-g.position.x,dz=p.z-g.position.z;if(Math.hypot(dx,dz)>.001)g.rotation.y=Math.atan2(-dx,-dz);g.position.set(p.x,0,p.z);}out.value= speed===0?'停止中': '選択: '+selected.size+'体';renderer.render(scene,camera);});
