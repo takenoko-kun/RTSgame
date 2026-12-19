@@ -9,7 +9,8 @@ export class Construction{
  snap(p:Position){return {x:Math.round(p.x/2)*2,z:Math.round(p.z/2)*2};}
  valid(kind:BuildingKind,p:Position){const h=buildings[kind].half;if(!Number.isFinite(p.x)||!Number.isFinite(p.z)||Math.abs(p.x)+h>this.world.limit||Math.abs(p.z)+h>this.world.limit)return false;
  if(Math.hypot(p.x,p.z-8)>25)return false;
- if(this.world.obstacles.some(o=>Math.abs(p.x-o.x)<h+o.halfX+((kind==='wall'||kind==='gate')?0:.1)&&Math.abs(p.z-o.z)<h+o.halfZ+(kind==='wall'?0:.1)))return false;
+ if(this.world.obstacles.some(o=>Math.abs(p.x-o.x)<h+o.halfX+((kind==='wall'||kind==='gate')?0:.1)&&Math.abs(p.z-o.z)<h+o.halfZ+((kind==='wall'||kind==='gate')?0:.1)))return false;
+ if([...this.sites.values()].some(s=>Math.abs(p.x-s.position.x)<h+s.obstacle.halfX&&Math.abs(p.z-s.position.z)<h+s.obstacle.halfZ))return false;
  if(this.economy.deposits.some(d=>(d.renewable||d.remaining>0)&&Math.abs(p.x-d.position.x)<h+2&&Math.abs(p.z-d.position.z)<h+2))return false;
  for(const [id,q] of this.world.positions){const r=this.world.radii.get(id)!;if(Math.abs(p.x-q.x)<h+r&&Math.abs(p.z-q.z)<h+r)return false;}return true;}
  reserve(kind:BuildingKind,p:Position):Site|null{p=this.snap(p);const b=buildings[kind];if(!this.valid(kind,p)||this.economy.stock.mineral<b.cost)return null;
