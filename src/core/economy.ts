@@ -6,6 +6,8 @@ const distance=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.z-b.z);
 export class Economy {
  readonly stock:Record<Resource,number>={mineral:100,energy:50,rare:0,components:0};
  readonly jobs=new Map<Entity,Job>();
+ extraDocks:Position[]=[];
+ nearestDock(pos:Position){return [this.dock,...this.extraDocks].filter(p=>this.world.clear(p,.8)).sort((a,b)=>distance(pos,a)-distance(pos,b))[0]??this.dock;}
  readonly priorities:Record<Deposit['kind'],number>={mineral:2,energy:2,rare:1};
  setPriority(kind:Deposit['kind'],value:number){if(Number.isInteger(value)&&value>=0&&value<=3)this.priorities[kind]=value;}
  resume(id:Entity){const j=this.jobs.get(id);if(j){j.auto=true;j.deposit=null;j.timer=0;j.phase='idle';const m=this.world.motions.get(id);if(m){m.target=null;m.path=[];}}}
@@ -24,7 +26,7 @@ export class Economy {
   if(!Number.isFinite(dt)||dt<=0)return;
   for(const [id,j] of this.jobs){
    const pos=this.world.positions.get(id);if(!pos){this.jobs.delete(id);continue;}if(!j.auto)continue;
-   if(j.cargo>0&&j.phase!=='gather'){j.phase='return';if(this.approach(id,this.dock,2.5)){this.stock[j.kind]+=j.cargo;j.cargo=0;j.phase='idle';const m=this.world.motions.get(id)!;m.target=null;m.path=[];}continue;}
+   if(j.cargo>0&&j.phase!=='gather'){j.phase='return';if(this.approach(id,this.nearestDock(pos),2.5)){this.stock[j.kind]+=j.cargo;j.cargo=0;j.phase='idle';const m=this.world.motions.get(id)!;m.target=null;m.path=[];}continue;}
    let d=this.deposits.find(d=>d.id===j.deposit&&(d.renewable||d.remaining>0));
    if(!d){d=this.deposits.filter(d=>(d.renewable||d.remaining>0)&&this.priorities[d.kind]>0).sort((a,b)=>this.priorities[b.kind]-this.priorities[a.kind]||distance(pos,a.position)-distance(pos,b.position))[0];j.deposit=d?.id??null;j.timer=0;}
    if(!d){j.phase='idle';continue;}
