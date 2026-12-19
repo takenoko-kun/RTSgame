@@ -6,6 +6,8 @@ const steel=mat(0x8299a6),edge=mat(0xb2c3cb),dark=mat(0x293842),rubber=mat(0x202
 const geometries=new Map<string,T.BufferGeometry>();
 function part(g:T.Group,w:number,h:number,d:number,x:number,y:number,z:number,m:T.Material){const k=[w,h,d].join(',');let geo=geometries.get(k);if(!geo){geo=new T.BoxGeometry(w,h,d);geometries.set(k,geo);}const mesh=new T.Mesh(geo,m);mesh.position.set(x,y,z);g.add(mesh);return mesh;}
 const cylinder=new T.CylinderGeometry(1,1,1,12);
+export function disposeMachine(root:T.Object3D){const sharedGeometry=new Set<T.BufferGeometry>([cylinder,...geometries.values()]);const sharedMaterial=new Set<T.Material>([steel,edge,dark,rubber,yellow,glow]);const disposedG=new Set<T.BufferGeometry>(),disposedM=new Set<T.Material>();root.traverse(o=>{if(!(o instanceof T.Mesh))return;if(!sharedGeometry.has(o.geometry)&&!disposedG.has(o.geometry)){o.geometry.dispose();disposedG.add(o.geometry);}for(const m of Array.isArray(o.material)?o.material:[o.material])if(!sharedMaterial.has(m)&&!disposedM.has(m)){m.dispose();disposedM.add(m);}});}
+
 function cyl(g:T.Group,r:number,l:number,x:number,y:number,z:number,m:T.Material,axis:'x'|'y'|'z'='y'){const mesh=new T.Mesh(cylinder,m);mesh.scale.set(r,l,r);mesh.position.set(x,y,z);if(axis==='x')mesh.rotation.z=Math.PI/2;if(axis==='z')mesh.rotation.x=Math.PI/2;g.add(mesh);return mesh;}
 function stripe(g:T.Group,x:number,y:number,z:number){for(let i=0;i<5;i++)part(g,.11,.045,.24,x+i*.11,y,z,i%2?dark:yellow);}
 export function machine(kind:Kind):T.Group{
