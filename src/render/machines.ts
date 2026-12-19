@@ -46,6 +46,13 @@ export function facility(kind:import('../core/construction').BuildingKind):T.Gro
  const root=new T.Group(),foundation=new T.Group(),frame=new T.Group(),equipment=new T.Group(),shell=new T.Group();
  root.add(foundation,frame,equipment,shell);root.userData.stages=[foundation,frame,equipment,shell];
  if(kind==='wall'||kind==='turret'){part(foundation,1.95,.24,1.95,0,.12,0,dark);part(frame,1.8,.6,1.8,0,.5,0,steel);if(kind==='wall'){part(equipment,1.95,1.1,1.95,0,1.1,0,steel);part(shell,1.95,.2,1.95,0,1.75,0,edge);}else{cyl(equipment,.65,.8,0,.9,0,edge);const turret=new T.Group();shell.add(turret);turret.position.y=1.5;part(turret,1,.5,.9,0,0,0,steel);cyl(turret,.12,.85,0,0,-.55,edge,'z');root.userData.turret=turret;}root.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;}});return root;}
+ if(kind==='wall'||kind==='turret'){
+ part(foundation,2,.2,2,0,.1,0,dark);
+ part(frame,1.8,.6,1.8,0,.5,0,steel);
+ if(kind==='wall'){part(equipment,2,1.4,1.8,0,1.4,0,steel);part(shell,2,.2,1.9,0,2.2,0,edge);}
+ else{cyl(equipment,.65,.8,0,1,0,steel);const turret=new T.Group();turret.position.y=1.5;shell.add(turret);part(turret,1.1,.5,1,0,0,0,steel);cyl(turret,.12,1.1,0,0,-.4,edge,'z');root.userData.turret=turret;}
+ root.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;}});return root;
+ }
  part(foundation,3.9,.24,3.9,0,.12,0,dark);
  for(const x of [-1.65,1.65])for(const z of [-1.65,1.65]){part(frame,.24,2,.24,x,1.2,z,edge);part(frame,.35,.18,.35,x,.32,z,yellow);}
  for(const z of [-1.65,1.65])part(frame,3.5,.2,.2,0,2.15,z,edge);
