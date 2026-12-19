@@ -8,6 +8,6 @@ export class Research {
  cost(branch:Branch){return Math.ceil(technologies[branch].cost*(1+this.levels[branch]*.5));}
  enqueue(branch:Branch){const stock=this.facilities.construction.economy.stock;if(this.active||!this.facilities.completed.some(s=>s.kind==='research')||stock.mineral<this.cost(branch))return false;const cost=this.cost(branch);stock.mineral-=cost;this.active={branch,progress:0,cost};return true;}
  cancel(){if(!this.active)return false;if(this.active.progress===0)this.facilities.construction.economy.stock.mineral+=this.active.cost;this.active=null;return true;}
- step(dt:number){if(!this.active||!Number.isFinite(dt)||dt<=0)return;const s=this.facilities.completed.find(s=>s.kind==='research');if(!s)return;this.active.progress=Math.min(1,this.active.progress+dt*this.facilities.efficiencyFor(s.id)/20);if(this.active.progress>=1){this.levels[this.active.branch]++;this.active=null;}}
+ step(dt:number){if(!this.active||!Number.isFinite(dt)||dt<=0)return;const s=this.facilities.completed.find(s=>s.kind==='research');if(!s)return;this.active.progress=Math.min(1,this.active.progress+dt*(1+.15*Math.log(s.level))*this.facilities.efficiencyFor(s.id)/20);if(this.active.progress>=1){this.levels[this.active.branch]++;this.active=null;}}
  bonus(branch:Branch){return 1+.05*Math.log1p(this.levels[branch]);}
 }
