@@ -66,6 +66,7 @@ export function facility(kind:import('../core/construction').BuildingKind):T.Gro
   part(shell,3.5,.25,3.5,0,2.4,0,steel);
   for(const x of [-1.65,1.65])part(shell,.25,1.9,3.4,x,1.2,0,steel);
   part(shell,3.4,1.9,.25,0,1.2,1.65,steel);
+  if(kind==='recovery'){for(const x of [-1.4,1.4]){part(shell,.3,1.4,.3,x,2.8,0,steel);part(shell,.7,.25,.7,x,3.5,0,glow);}part(shell,2.8,.25,.5,0,3.5,0,steel);}
   if(kind==='electronics'){for(const x of [-.85,0,.85]){part(shell,.5,.55,1.5,x,2.8,0,dark);part(shell,.35,.08,1.2,x,3.1,0,glow);}}
   else {part(shell,3.4,.4,.3,0,2.05,-1.65,dark);for(let i=0;i<8;i++)part(shell,.36,.12,.06,-1.26+i*.36,2.05,-1.83,i%2?dark:yellow);}
  }
