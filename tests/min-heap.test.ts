@@ -1,0 +1,3 @@
+import {it,expect} from 'vitest';import {MinHeap} from '../src/core/min-heap';import {World} from '../src/core/world';
+it('returns sorted values including duplicates',()=>{const h=new MinHeap<number>((a,b)=>a-b);for(const n of [7,2,9,1,2,-4])h.push(n);expect(Array.from({length:6},()=>h.pop())).toEqual([-4,1,2,2,7,9]);expect(h.pop()).toBeUndefined();});
+it('routes around an obstacle with valid segments',()=>{const w=new World([{x:0,z:0,halfX:3,halfZ:5}],50);const start={x:-10,z:0},goal={x:10,z:0},path=w.route(start,goal,.5);expect(path).not.toBeNull();let p=start;for(const q of path!){expect(w.segment(p,q,.5)).toBe(true);p=q;}expect(p).toEqual(goal);});
