@@ -10,11 +10,12 @@ function cyl(g:T.Group,r:number,l:number,x:number,y:number,z:number,m:T.Material
 function stripe(g:T.Group,x:number,y:number,z:number){for(let i=0;i<5;i++)part(g,.11,.045,.24,x+i*.11,y,z,i%2?dark:yellow);}
 export function machine(kind:Kind):T.Group{
  const root=new T.Group(),g=new T.Group();root.add(g);g.scale.setScalar(stats[kind].scale);
+ const wheels:T.Group[]=[];root.userData.wheels=wheels;
  const tracked=kind==='heavy'||kind==='commander';
  part(g,1.65,.48,2.15,0,.58,0,steel);part(g,1.45,.18,1.85,0,.91,.03,edge);
  for(const side of [-1,1]){
   if(tracked){part(g,.42,.58,2.35,side*.88,.34,0,rubber);for(let i=0;i<8;i++){part(g,.45,.07,.13,side*.88,.65,-1.05+i*.3,dark);cyl(g,.24,.08,side*1.12,.34,-.9+i*.25,edge,'x');}}
-  else for(const z of [-.78,0,.78]){cyl(g,.31,.24,side*.92,.32,z,rubber,'x');cyl(g,.18,.26,side*.92,.32,z,edge,'x');}
+  else for(const z of [-.78,0,.78]){const wheel=new T.Group();wheel.position.set(side*.92,.32,z);g.add(wheel);cyl(wheel,.31,.24,0,0,0,rubber,'x');cyl(wheel,.18,.26,0,0,0,edge,'x');for(let i=0;i<6;i++){const a=i*Math.PI/3;part(wheel,.03,.065,.065,side*.14,Math.cos(a)*.12,Math.sin(a)*.12,dark);}wheels.push(wheel);}
   part(g,.22,.27,1.65,side*.78,.8,0,steel);part(g,.08,.12,.55,side*.91,.82,.35,glow);
   for(let i=0;i<4;i++)part(g,.16,.04,.07,side*.57,1.02,.35+i*.13,dark);
  }
