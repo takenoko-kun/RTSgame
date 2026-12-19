@@ -12,5 +12,5 @@ export class Facilities {
  populationCount:()=>number=()=>this.construction.world.positions.size;
  get population(){return this.populationCount();}
  get canProduce(){return this.population<this.populationCap;}
- sync(){for(const id of this.priorities.keys())if(!this.construction.sites.has(id))this.priorities.delete(id);this.construction.economy.extraDocks=this.completed.filter(s=>s.kind==='storage').map(s=>({x:s.position.x,z:s.position.z-3.5}));}
+ sync(){for(const id of this.priorities.keys())if(!this.construction.sites.has(id))this.priorities.delete(id);this.construction.economy.extraDocks=this.completed.filter(s=>s.kind==='storage'||s.kind==='outpost').map(s=>({x:s.position.x,z:s.position.z-s.obstacle.halfZ-1.5}));}
 }
