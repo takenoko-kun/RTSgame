@@ -11,3 +11,5 @@
 .statistics-panel{position:absolute;top:15%;left:50%;transform:translateX(-50%);width:min(680px,90vw);z-index:40;background:#172830f5;color:#e5eff0;padding:16px;border:1px solid #6c9298;border-radius:8px}.statistics-panel[hidden]{display:none}.statistics-panel canvas{width:100%;height:auto;position:static;display:block}.statistics-panel button,.statistics-panel select{margin-right:8px}
 
 .wiki-panel{position:absolute;inset:8% 8%;z-index:45;background:#15252ef8;color:#e5eff0;padding:18px;border:1px solid #6c9298;border-radius:8px;overflow:auto}.wiki-panel[hidden]{display:none}.wiki-panel input,.wiki-panel select,.wiki-panel button{margin:4px;padding:8px}.wiki-panel article{border-bottom:1px solid #45616a;padding:12px 4px}.wiki-panel article p{margin:6px 0;color:#b8cdd2}
+
+.tutorial-panel{position:absolute;left:12px;top:100px;max-width:min(380px,70vw);z-index:18;padding:10px;background:#182b35ee;color:#f0f5f5;border:1px solid #d0ad65;border-radius:6px;font-size:13px}.tutorial-panel[hidden]{display:none}.tutorial-panel p{margin:0 0 8px}.tutorial-highlight{outline:2px solid #e5bb66!important;outline-offset:2px}
