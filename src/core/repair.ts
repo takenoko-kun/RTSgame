@@ -2,6 +2,7 @@ import {Combat} from './combat';
 import {Construction} from './construction';
 export class Repair {
  enabled=true;
+ onRepair:(id:number,amount:number)=>void=()=>{};
  readonly jobs=new Map<number,number>();
  private elapsed=0;
  constructor(readonly construction:Construction,readonly combat:Combat){}
@@ -10,7 +11,7 @@ export class Repair {
  const e=this.construction.economy,w=this.combat.world;
  for(const [id,target] of this.jobs){const p=w.positions.get(id),site=target<0?this.construction.sites.get(-target):undefined,q=site?.position??w.positions.get(target),f=site??this.combat.fighters.get(target);if(!this.enabled||!p||!q||!f||f.hp>=f.maxHp||e.stock.mineral<1||[...this.construction.sites.values()].some(s=>s.workers.has(id))){this.release(id,!!p&&![...this.construction.sites.values()].some(s=>s.workers.has(id)));continue;}
  const range=(w.radii.get(id)??0)+(site?site.obstacle.halfX*Math.SQRT2:(w.radii.get(target)??0))+.8;
- if(Math.hypot(p.x-q.x,p.z-q.z)<=range&&(site? w.segment(p,{x:q.x+(p.x-q.x)*Math.min(1,(site.obstacle.halfX+.05)/Math.max(Math.abs(p.x-q.x),Math.abs(p.z-q.z))),z:q.z+(p.z-q.z)*Math.min(1,(site.obstacle.halfZ+.05)/Math.max(Math.abs(p.x-q.x),Math.abs(p.z-q.z)))},0):w.segment(p,q,0))){const m=w.motions.get(id)!;m.target=null;m.path=[];e.stock.mineral--;f.hp=Math.min(f.maxHp,f.hp+5);}
+ if(Math.hypot(p.x-q.x,p.z-q.z)<=range&&(site? w.segment(p,{x:q.x+(p.x-q.x)*Math.min(1,(site.obstacle.halfX+.05)/Math.max(Math.abs(p.x-q.x),Math.abs(p.z-q.z))),z:q.z+(p.z-q.z)*Math.min(1,(site.obstacle.halfZ+.05)/Math.max(Math.abs(p.x-q.x),Math.abs(p.z-q.z)))},0):w.segment(p,q,0))){const m=w.motions.get(id)!;m.target=null;m.path=[];e.stock.mineral--;const amount=Math.min(5,f.maxHp-f.hp);f.hp+=amount;this.onRepair(id,amount);}
  else {const angle=Math.atan2(p.z-q.z,p.x-q.x);for(let i=0;i<8;i++){const a=angle+i*Math.PI/4;w.move(id,{x:q.x+Math.cos(a)*(range-.3),z:q.z+Math.sin(a)*(range-.3)});if(w.motions.get(id)?.target)break;}}
  }
  if(!this.enabled||e.stock.mineral<1)return;
