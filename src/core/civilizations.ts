@@ -36,3 +36,6 @@ export function unitProfile(c:Civilization,k:Kind,team=1):OrganicStats|undefined
 
 export const crystalBuildingNames={generator:'エネルギー生成塔',supply:'人口供給晶',storage:'資源貯蔵晶',factory:'地上転送施設',airfactory:'航空転送施設',electronics:'共鳴結晶生成施設',recovery:'結晶修復施設',research:'共鳴研究施設',radar:'結晶索敵塔',outpost:'前線共鳴拠点',wall:'結晶防壁',gate:'結晶門',turret:'防衛結晶砲'} satisfies Record<import('./construction').BuildingKind,string>;
 export const headquartersNames:Record<Civilization,string>={machine:'司令部',organic:'群体中枢',crystal:'共鳴中枢'};
+
+export function movementProfile(c:Civilization,k:Kind,team=1):'ground'|'hover'|'air'{if(k==='aircraft'||k==='drone')return 'air';return c==='crystal'&&team===1&&k!=='walker'?'hover':'ground';}
+export function movementHeight(c:Civilization,k:Kind,team:number,time:number,moving:boolean){const mode=movementProfile(c,k,team);if(mode==='ground')return 0;if(c!=='crystal'||team!==1)return mode==='air'?4:0;const t=Number.isFinite(time)?time:0;return (mode==='air'?4:.22)+(moving?.08:0)+.06*Math.sin(t*3);}

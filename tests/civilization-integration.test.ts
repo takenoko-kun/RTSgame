@@ -1,0 +1,13 @@
+import {it,expect} from 'vitest';
+import {movementProfile,movementHeight,civilizations,type Civilization} from '../src/core/civilizations';
+import {World} from '../src/core/world';
+import {Research} from '../src/core/research';
+import {Production} from '../src/core/production';
+import {Economy} from '../src/core/economy';
+import {Construction} from '../src/core/construction';
+import {Facilities} from '../src/core/facilities';
+import {Abilities} from '../src/core/abilities';
+import {CommanderSkills} from '../src/core/commander';
+it('keeps low hover on ground collision layer and air on flight layer',()=>{for(const civ of Object.keys(civilizations) as Civilization[]){expect(movementProfile(civ,'aircraft')).toBe('air');expect(movementProfile(civ,'drone')).toBe('air');expect(movementProfile(civ,'walker')).toBe('ground');expect(movementProfile(civ,'worker')).toBe(civ==='crystal'?'hover':'ground');expect(movementProfile(civ,'worker',2)).toBe('ground');}expect(movementHeight('crystal','worker',1,0,true)).toBeCloseTo(.3);expect(movementHeight('machine','worker',1,0,true)).toBe(0);expect(movementHeight('crystal','aircraft',1,0,false)).toBe(4);});
+it('ground and hover route around obstacles while aircraft crosses directly',()=>{for(const civ of Object.keys(civilizations) as Civilization[]){const w=new World([{x:0,z:0,halfX:2,halfZ:2}]);const g=w.spawn({x:-6,z:0},5,.5,movementProfile(civ,'worker')==='air');const a=w.spawn({x:-6,z:0},5,.5,movementProfile(civ,'aircraft')==='air');w.move(g,{x:6,z:0});w.move(a,{x:6,z:0});expect(w.motions.get(g)!.path.length).toBeGreaterThan(1);expect(w.motions.get(a)!.path).toEqual([{x:6,z:0}]);w.step(3);expect(w.positions.get(a)).toEqual({x:6,z:0});}});
+it('isolates civilization research production and commander profiles',()=>{const w=new World(),e=new Economy(w,[],{x:0,z:0}),f=new Facilities(new Construction(w,e)),r=new Research(f),p=new Production(f,()=>true),a=new Abilities(),s=new CommanderSkills();for(const civ of ['machine','organic','crystal','machine'] as Civilization[]){for(const system of [r,p,a,s]){system.organic=civ==='organic';system.crystal=civ==='crystal';}expect(p.profile('worker').cost).toBe(civ==='crystal'?22:20);expect(r.profile('military').cost).toBe(civ==='crystal'?50:civ==='organic'?45:40);expect(a.attackMultiplier).toBe(civ==='crystal'?1.3:civ==='organic'?1.25:1.2);expect(s.label('combat')).toBe(civ==='crystal'?'共鳴戦闘指揮':civ==='organic'?'群体戦闘本能':'戦闘指揮');}});
