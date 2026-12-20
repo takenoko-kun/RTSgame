@@ -45,7 +45,6 @@ export class World {
   const numeric=Number.isSafeInteger(span*span)&&span>0;
   const key=(p:Position):number|string=>numeric?(p.x/size+offset)*span+(p.z/size+offset):p.x+','+p.z;
   const origin={x:Math.round(start.x/size)*size,z:Math.round(start.z/size)*size};
-  const bound=this.limit-r,inside=(p:Position)=>Math.abs(p.x)<=bound&&Math.abs(p.z)<=bound;
   let sequence=0;const open=new MinHeap<{key:number|string,p:Position,g:number,f:number,seq:number}>((a,b)=>a.f-b.f||a.seq-b.seq);
   const records=new Map<number|string,{p:Position;g:number;parent?:number|string}>();
   for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
@@ -56,8 +55,8 @@ export class World {
    const node=open.pop()!;const best=node.key;if(node.g!==records.get(best)?.g)continue;
    if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:number|string|undefined=best;while(k!==undefined){const record:{p:Position;g:number;parent?:number|string}=records.get(k)!;path.push(record.p);k=record.parent;}return path.reverse();}
    for(const [dx,dz] of neighbors){
-    const p={x:node.p.x+dx*size,z:node.p.z+dz*size};if(!inside(p))continue;
-    const k=key(p),g=node.g+(dx&&dz?Math.SQRT2*size:size);if(g>=(records.get(k)?.g??Infinity)||!this.segment(node.p,p,r))continue;
+    const p={x:node.p.x+dx*size,z:node.p.z+dz*size};
+    const k=numeric?Number(best)+dx*span+dz:key(p),g=node.g+(dx&&dz?Math.SQRT2*size:size);if(g>=(records.get(k)?.g??Infinity)||!this.segment(node.p,p,r))continue;
     records.set(k,{p,g,parent:best});open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});
    }
   }return null;

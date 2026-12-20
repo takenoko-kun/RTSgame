@@ -1,0 +1,2 @@
+import {it,expect} from 'vitest';import {World} from '../src/core/world';
+it('keeps valid paths for numeric and fallback keys',()=>{for(const limit of [50,1e9]){const w=new World([{x:0,z:0,halfX:4,halfZ:8}],limit);for(const sign of [-1,1]){let p={x:sign*15,z:-3};const goal={x:-sign*15,z:3},path=w.route(p,goal,.8);expect(path).not.toBeNull();for(const q of path!){expect(w.segment(p,q,.8)).toBe(true);p=q;}expect(p).toEqual(goal);}}});
