@@ -30,3 +30,6 @@ it('all crystal factories produce independent finite model transforms',()=>{for(
 
 import {crystalHeadquarters,animateCrystalHeadquarters} from '../src/render/crystal';
 it('headquarters fits its footprint and animates eight orbiting crystals',()=>{const g=crystalHeadquarters();expect(g.userData.orbit.children).toHaveLength(8);animateCrystalHeadquarters(g,1);expect(g.userData.orbit.rotation.y).toBeCloseTo(.18);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThanOrEqual(7.8);expect(b.z).toBeLessThanOrEqual(7.8);});
+
+import {crystalGenerator,animateCrystalGenerator} from '../src/render/crystal';
+it('generator fits four-meter footprint and has four construction stages',()=>{const g=crystalGenerator();expect(g.children).toHaveLength(4);expect(g.userData.orbit.children).toHaveLength(6);animateCrystalGenerator(g,1,1);expect(g.userData.core.scale.y).not.toBe(1.1);animateCrystalGenerator(g,1,0);expect(g.userData.core.scale.y).toBeCloseTo(1.1);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(4);expect(b.z).toBeLessThan(4);});
