@@ -6,3 +6,6 @@ it('animates paired raider blades and resets attack pose',()=>{const g=crystalRa
 
 import {crystalHeavy,animateCrystalHeavy} from '../src/render/crystal';
 it('heavy crystal has paired armor and bounded recoil',()=>{const g=crystalHeavy();const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(2.6);expect(b.z).toBeLessThan(2.6);expect(g.userData.armor).toHaveLength(2);animateCrystalHeavy(g,.5,.5);expect(g.userData.emitter.position.z).toBeCloseTo(.47);animateCrystalHeavy(g,1,1);expect(g.userData.emitter.position.z).toBeCloseTo(.65);});
+
+import {crystalCommander,animateCrystalCommander} from '../src/render/crystal';
+it('commander has eight orbiting crystals and reversible resonance',()=>{const g=crystalCommander();expect(g.userData.halo.children).toHaveLength(8);animateCrystalCommander(g,1,1);expect(g.userData.halo.scale.x).toBeGreaterThan(1);expect(g.userData.halo.rotation.y).toBeCloseTo(.35);animateCrystalCommander(g,2,0);expect(g.userData.halo.scale.x).toBe(1);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(4.3);expect(b.z).toBeLessThan(4.3);});
