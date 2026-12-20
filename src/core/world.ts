@@ -9,7 +9,7 @@ export class World {
  private buckets=new Map<string,Set<Entity>>();private cells=new Map<Entity,string>();private indexed=false;private maxRadius=0;private cellSize=8;private bucketPool:Set<Entity>[]=[];
  private cell(p:Position){return Math.floor(p.x/this.cellSize)+','+Math.floor(p.z/this.cellSize);}
  private index(id:Entity,p:Position){const key=this.cell(p),old=this.cells.get(id);if(old===key)return;if(old!==undefined){const b=this.buckets.get(old);b?.delete(id);if(b&&!b.size){this.buckets.delete(old);this.bucketPool.push(b);}}let b=this.buckets.get(key);if(!b){b=this.bucketPool.pop()??new Set<Entity>();this.buckets.set(key,b);}b.add(id);this.cells.set(id,key);}
- private *near(a:Position,b:Position,r:number):Iterable<Entity>{if(!this.indexed){yield* this.positions.keys();return;}const pad=r+this.maxRadius;for(let x=Math.floor((Math.min(a.x,b.x)-pad)/this.cellSize);x<=Math.floor((Math.max(a.x,b.x)+pad)/this.cellSize);x++)for(let z=Math.floor((Math.min(a.z,b.z)-pad)/this.cellSize);z<=Math.floor((Math.max(a.z,b.z)+pad)/this.cellSize);z++){const bucket=this.buckets.get(x+','+z);if(bucket)yield* bucket;}}
+ private *near(a:Position,b:Position,r:number):Iterable<Entity>{if(!this.indexed){yield* this.positions.keys();return;}const pad=r+this.maxRadius,minX=Math.floor((Math.min(a.x,b.x)-pad)/this.cellSize),maxX=Math.floor((Math.max(a.x,b.x)+pad)/this.cellSize),minZ=Math.floor((Math.min(a.z,b.z)-pad)/this.cellSize),maxZ=Math.floor((Math.max(a.z,b.z)+pad)/this.cellSize);for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){const bucket=this.buckets.get(x+','+z);if(bucket)yield* bucket;}}
 
  readonly positions=new Map<Entity,Position>();
  readonly motions=new Map<Entity,Motion>();

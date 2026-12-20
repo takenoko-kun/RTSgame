@@ -225,3 +225,5 @@ WikiのorganicStats未定義参照を修正済み。再CI未確認。依存監�
 Pages公開設定のAPI取得は利用可能な接続で拒否。Settings > Pages > Source: GitHub Actions の確認が必要。configure-pages追加のみでは有効化を保証しない。10倍速10000体・60FPS未達、実ブラウザ未測定。
 
 Pages 50640058345 configure-pagesで404。リポジトリ管理画面でGitHub Actions公開元設定が必要。実FPS未測定。
+
+個別ベンチは独立シナリオであり合算値は統合ベンチと一致しない。Pages設定未解決、実FPS未測定。
