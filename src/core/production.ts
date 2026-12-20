@@ -7,7 +7,8 @@ export interface Order{ id:number;kind:Product;progress:number;reserved:boolean;
 export class Production{
  researchBonus=1;
  organic=false;
- profile(kind:Product){return this.organic?{...products[kind],...organicProduction[kind]}:products[kind];}
+ crystal=false;
+ profile(kind:Product){return this.crystal?{...products[kind],...crystalProduction[kind]}:this.organic?{...products[kind],...organicProduction[kind]}:products[kind];}
  readonly rallies=new Map<number,Position>();
  setRally(id:number,p:Position){if(!Number.isFinite(p.x)||!Number.isFinite(p.z)||!this.facilities.completed.some(s=>s.id===id&&(s.kind==='factory'||s.kind==='airfactory')))return false;this.rallies.set(id,{...p});return true;}
  restoreQueues(q:Map<number,Order[]>){this.queues.clear();for(const [id,orders] of q)this.queues.set(id,structuredClone(orders));this.next=Math.max(0,...[...this.queues.values()].flat().map(o=>o.id))+1;}
@@ -19,3 +20,5 @@ export class Production{
 }
 
 export const organicProduction:Record<Product,{cost:number;time:number}>={worker:{cost:20,time:6},light:{cost:30,time:10},heavy:{cost:70,time:15},scout:{cost:20,time:6},walker:{cost:50,time:13},artillery:{cost:85,time:20},aircraft:{cost:80,time:20},drone:{cost:45,time:14}};
+
+export const crystalProduction:Record<Product,{cost:number;time:number}>={worker:{cost:22,time:5},light:{cost:38,time:9},heavy:{cost:65,time:16},scout:{cost:28,time:6},walker:{cost:52,time:12},artillery:{cost:95,time:23},aircraft:{cost:95,time:21},drone:{cost:48,time:12}};
