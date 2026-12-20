@@ -10,11 +10,17 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - name: Checkout comparison baseline
+        uses: actions/checkout@v4
+        with:
+          ref: 864eb0e81405b4d2c9b138914581a65456d5d203
+          path: baseline
+      - run: npm install --prefix baseline
       - name: Record environment and benchmark
         shell: bash
         run: |
           set -o pipefail
-          { node -v; npm -v; lscpu; free -m; npm run bench; } | tee performance.txt
+          { node -v; npm -v; lscpu; free -m; echo BASELINE; npm run bench --prefix baseline; echo CURRENT; npm run bench -- --exclude 'baseline/**'; } | tee performance.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
