@@ -7,8 +7,8 @@ const dist=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.z-b.z);
 export class World {
  private nextId=1;
  private buckets=new Map<number,Map<number,Set<Entity>>>();private cells=new Map<Entity,{x:number;z:number}>();private indexed=false;private maxRadius=0;private cellSize=8;private bucketPool:Set<Entity>[]=[];
- private cell(p:Position){return {x:Math.floor(p.x/this.cellSize),z:Math.floor(p.z/this.cellSize)};}
- private index(id:Entity,p:Position){const x=Math.floor(p.x/this.cellSize),z=Math.floor(p.z/this.cellSize),old=this.cells.get(id);if(old?.x===x&&old.z===z)return;if(old){const row=this.buckets.get(old.x),b=row?.get(old.z);b?.delete(id);if(b&&!b.size){row!.delete(old.z);this.bucketPool.push(b);if(!row!.size)this.buckets.delete(old.x);}}let row=this.buckets.get(x);if(!row){row=new Map();this.buckets.set(x,row);}let b=row.get(z);if(!b){b=this.bucketPool.pop()??new Set<Entity>();row.set(z,b);}b.add(id);this.cells.set(id,{x,z});}
+ private unindex(id:Entity){const old=this.cells.get(id);if(!old)return;const row=this.buckets.get(old.x),b=row?.get(old.z);b?.delete(id);if(b&&!b.size){row!.delete(old.z);this.bucketPool.push(b);if(!row!.size)this.buckets.delete(old.x);}this.cells.delete(id);}
+ private index(id:Entity,p:Position){const x=Math.floor(p.x/this.cellSize),z=Math.floor(p.z/this.cellSize),old=this.cells.get(id);if(old?.x===x&&old.z===z)return;if(old)this.unindex(id);let row=this.buckets.get(x);if(!row){row=new Map();this.buckets.set(x,row);}let b=row.get(z);if(!b){b=this.bucketPool.pop()??new Set<Entity>();row.set(z,b);}b.add(id);this.cells.set(id,{x,z});}
  private *near(a:Position,b:Position,r:number):Iterable<Entity>{if(!this.indexed){yield* this.positions.keys();return;}const pad=r+this.maxRadius,minX=Math.floor((Math.min(a.x,b.x)-pad)/this.cellSize),maxX=Math.floor((Math.max(a.x,b.x)+pad)/this.cellSize),minZ=Math.floor((Math.min(a.z,b.z)-pad)/this.cellSize),maxZ=Math.floor((Math.max(a.z,b.z)+pad)/this.cellSize);for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){const bucket=this.buckets.get(x)?.get(z);if(bucket)yield* bucket;}}
 
  readonly positions=new Map<Entity,Position>();
@@ -22,7 +22,7 @@ export class World {
  }
  restore(positions:Map<Entity,Position>,motions:Map<Entity,Motion>,radii:Map<Entity,number>,nextId?:number){const copy=structuredClone({positions,motions,radii});let max=0;for(const [id,p] of copy.positions){const m=copy.motions.get(id),r=copy.radii.get(id);if(!Number.isSafeInteger(id)||id<=0||!Number.isFinite(p.x)||!Number.isFinite(p.z)||!m||!Number.isFinite(m.speed)||r===undefined||!Number.isFinite(r)||r<0)throw Error('Invalid saved entity');max=Math.max(max,id);}this.positions.clear();this.motions.clear();this.radii.clear();for(const [id,p] of copy.positions){this.positions.set(id,p);this.motions.set(id,copy.motions.get(id)!);this.radii.set(id,copy.radii.get(id)!);}this.nextId=Math.max(max+1,nextId??1);}
  get nextEntityId(){return this.nextId;}
- remove(id:Entity){this.positions.delete(id);this.motions.delete(id);this.radii.delete(id);this.flying.delete(id);}
+ remove(id:Entity){this.unindex(id);this.positions.delete(id);this.motions.delete(id);this.radii.delete(id);this.flying.delete(id);}
  clear(p:Position,r:number):boolean {
   return Math.abs(p.x)<=this.limit-r&&Math.abs(p.z)<=this.limit-r&&!this.obstacles.some(o=>Math.abs(p.x-o.x)<o.halfX+r&&Math.abs(p.z-o.z)<o.halfZ+r);
  }
@@ -71,7 +71,7 @@ export class World {
  }
  step(dt:number):void {
   if(!Number.isFinite(dt)||dt<=0)return;
-  for(const row of this.buckets.values())for(const b of row.values()){b.clear();this.bucketPool.push(b);}this.buckets.clear();this.cells.clear();this.maxRadius=0;for(const [id,p] of this.positions){this.index(id,p);this.maxRadius=Math.max(this.maxRadius,this.radii.get(id)??0);}this.indexed=true;
+  for(const id of this.cells.keys())if(!this.positions.has(id))this.unindex(id);this.maxRadius=0;for(const [id,p] of this.positions){this.index(id,p);this.maxRadius=Math.max(this.maxRadius,this.radii.get(id)??0);}this.indexed=true;
   try{for(const [id,m] of this.motions){const p=this.positions.get(id);if(!p||!m.target)continue;let travel=m.speed*dt;
    while(m.path.length&&travel>0){const goal=m.path[0],d=dist(p,goal);if(d<1e-8){m.path.shift();continue;}
     const step=Math.min(travel,d),dx=(goal.x-p.x)/d,dz=(goal.z-p.z)/d;
