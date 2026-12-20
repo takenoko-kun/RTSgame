@@ -15,8 +15,8 @@ export class Combat {
  readonly fighters=new Map<Entity,Fighter>();
  readonly shots=new Map<number,Shot>();
  private next=1;
- private grid=new Map<string,Entity[]>();private gridActive=false;private cellSize=16;
- private rebuildGrid(){this.grid.clear();for(const id of this.fighters.keys()){const p=this.world.positions.get(id);if(!p)continue;const k=Math.floor(p.x/this.cellSize)+','+Math.floor(p.z/this.cellSize);const b=this.grid.get(k);if(b)b.push(id);else this.grid.set(k,[id]);}}
+ private grid=new Map<string,Entity[]>();private gridActive=false;private cellSize=16;private gridPool:Entity[][]=[];
+ private rebuildGrid(){for(const b of this.grid.values()){b.length=0;this.gridPool.push(b);}this.grid.clear();for(const id of this.fighters.keys()){const p=this.world.positions.get(id);if(!p)continue;const k=Math.floor(p.x/this.cellSize)+','+Math.floor(p.z/this.cellSize);const b=this.grid.get(k);if(b)b.push(id);else{const bucket=this.gridPool.pop()??[];bucket.push(id);this.grid.set(k,bucket);}}if(this.gridPool.length>this.grid.size+128)this.gridPool.length=this.grid.size+128;}
  private *candidates(p:Position,r:number,order?:Entity):Iterable<[Entity,Fighter]>{if(order!==undefined){const f=this.fighters.get(order);if(f)yield [order,f];return;}if(!this.gridActive){yield* this.fighters;return;}for(let x=Math.floor((p.x-r)/this.cellSize);x<=Math.floor((p.x+r)/this.cellSize);x++)for(let z=Math.floor((p.z-r)/this.cellSize);z<=Math.floor((p.z+r)/this.cellSize);z++)for(const id of this.grid.get(x+','+z)??[]){const f=this.fighters.get(id);if(f)yield [id,f];}}
 
  fireFrom(position:Position,target:Entity,damage:number,speed:number){const shot:Shot={id:this.next++,source:-1,target,team:1,damage,speed,position:{...position}};this.shots.set(shot.id,shot);}
