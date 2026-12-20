@@ -20,3 +20,16 @@ artillery:{maxHp:200,damage:55,speed:2.5,range:30,cooldown:6},
 aircraft:{maxHp:110,damage:30,speed:12,range:10,cooldown:1.5},
 drone:{maxHp:75,damage:0,speed:8,range:0,cooldown:1.5}
 };
+
+export const crystalStats:Record<Kind,OrganicStats>={
+worker:{maxHp:85,damage:0,speed:5,range:0,cooldown:1.5},
+light:{maxHp:85,damage:24,speed:6.5,range:9,cooldown:1.2},
+heavy:{maxHp:210,damage:42,speed:3.2,range:12,cooldown:1.8},
+commander:{maxHp:360,damage:38,speed:3.5,range:13,cooldown:1.5},
+scout:{maxHp:55,damage:0,speed:11,range:0,cooldown:1.5},
+walker:{maxHp:140,damage:28,speed:5.5,range:15,cooldown:1.4},
+artillery:{maxHp:150,damage:70,speed:3,range:32,cooldown:5.5},
+aircraft:{maxHp:100,damage:34,speed:13,range:12,cooldown:1.4},
+drone:{maxHp:70,damage:0,speed:9,range:0,cooldown:1.5}
+};
+export function unitProfile(c:Civilization,k:Kind,team=1):OrganicStats|undefined{return team!==1?undefined:c==='crystal'?crystalStats[k]:c==='organic'?organicStats[k]:undefined;}
