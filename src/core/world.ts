@@ -17,7 +17,7 @@ export class World {
  constructor(readonly obstacles:Obstacle[]=[],readonly limit=50){}
  spawn(position:Position,speed:number,radius=0,flying=false):Entity {
   if(!Number.isFinite(position.x)||!Number.isFinite(position.z)||!Number.isFinite(speed)||speed<0||!Number.isFinite(radius)||radius<0||!(flying?Math.abs(position.x)<=this.limit-radius&&Math.abs(position.z)<=this.limit-radius:this.clear(position,radius)))throw new Error("Invalid unit");
-  for(const [id,p] of this.positions)if(this.flying.has(id)===flying&&dist(p,position)<radius+this.radii.get(id)!)throw new Error("Occupied spawn");
+  for(const [id,p] of this.positions){if(this.flying.has(id)!==flying)continue;const sum=radius+this.radii.get(id)!,dx=p.x-position.x,dz=p.z-position.z;if(Math.abs(dx)<sum&&Math.abs(dz)<sum&&dx*dx+dz*dz<sum*sum)throw new Error("Occupied spawn");}
   const id=this.nextId++;this.positions.set(id,{...position});this.motions.set(id,{speed,target:null,path:[]});this.radii.set(id,radius);if(flying)this.flying.add(id);return id;
  }
  restore(positions:Map<Entity,Position>,motions:Map<Entity,Motion>,radii:Map<Entity,number>,nextId?:number){const copy=structuredClone({positions,motions,radii});let max=0;for(const [id,p] of copy.positions){const m=copy.motions.get(id),r=copy.radii.get(id);if(!Number.isSafeInteger(id)||id<=0||!Number.isFinite(p.x)||!Number.isFinite(p.z)||!m||!Number.isFinite(m.speed)||r===undefined||!Number.isFinite(r)||r<0)throw Error('Invalid saved entity');max=Math.max(max,id);}this.positions.clear();this.motions.clear();this.radii.clear();for(const [id,p] of copy.positions){this.positions.set(id,p);this.motions.set(id,copy.motions.get(id)!);this.radii.set(id,copy.radii.get(id)!);}this.nextId=Math.max(max+1,nextId??1);}
@@ -66,7 +66,7 @@ export class World {
   const r=this.radii.get(id)!;if(this.flying.has(id)?Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r:!this.segment(a,b,r))return false;
   const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
   for(const other of this.near(a,b,r)){const p=this.positions.get(other)!;if(other===id||this.flying.has(other)!==this.flying.has(id))continue;const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;
-   if(Math.hypot(a.x+dx*t-p.x,a.z+dz*t-p.z)<r+this.radii.get(other)!-1e-8)return false;
+   const sx=a.x+dx*t-p.x,sz=a.z+dz*t-p.z,limit=r+this.radii.get(other)!-1e-8;if(limit>0&&sx*sx+sz*sz<limit*limit)return false;
   }return true;
  }
  step(dt:number):void {
