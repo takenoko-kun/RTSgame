@@ -327,3 +327,5 @@ CI 50641802731ログ55ファイル合格。Performance 50641802771 ログ取得�
 
 Performance 50641914871 AMD EPYC 9V45、集団指令平均ms 100体1.3894→1.1918、500体10.0634→9.2567、1000体28.0390→23.7272、迂回100件9.1481→8.3067。最新 [{"name":"Performance","status":"in_progress","conclusion":null},{"name":"CI","status":"in_progress","conclusion":null},{"name":"Pages","status":"completed","conclusion":"failure"}]
 数値キー比較ログ取得待ち。今回未検証。
+
+CI 50642024366成功57ファイル。Performance 50642024417 AMD EPYC 9V45、集団指令平均ms 100体1.4556→.8781、500体10.5701→6.7369、1000体28.3714→18.3936、迂回100件9.3489→6.4842。CI 50642126210 TS7022 record型推論エラーを明示型で修正。今回再検証待ち。

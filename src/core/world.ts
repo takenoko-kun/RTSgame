@@ -41,7 +41,7 @@ export class World {
  }
  route(start:Position,goal:Position,r:number):Position[]|null {
   if(this.segment(start,goal,r))return [{...goal}];
-  if(!this.clear(goal,r))return null;
+  if(!this.clear(start,r)||!this.clear(goal,r))return null;
   const size=2,span=2*Math.ceil(this.limit/size)+5,offset=Math.ceil(this.limit/size)+2;
   const numeric=Number.isSafeInteger(span*span)&&span>0;
   const key=(p:Position):number|string=>numeric?(p.x/size+offset)*span+(p.z/size+offset):p.x+','+p.z;
@@ -54,7 +54,7 @@ export class World {
   }
   while(open.size){
    const node=open.pop()!;const best=node.key;if(node.g!==records.get(best)?.g)continue;
-   if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:number|string|undefined=best;while(k!==undefined){const record=records.get(k)!;path.push(record.p);k=record.parent;}return path.reverse();}
+   if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:number|string|undefined=best;while(k!==undefined){const record:{p:Position;g:number;parent?:number|string}=records.get(k)!;path.push(record.p);k=record.parent;}return path.reverse();}
    for(const [dx,dz] of neighbors){
     const p={x:node.p.x+dx*size,z:node.p.z+dz*size};
     const k=key(p),g=node.g+(dx&&dz?Math.SQRT2*size:size);if(g>=(records.get(k)?.g??Infinity)||!this.segment(node.p,p,r))continue;
