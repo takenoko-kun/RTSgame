@@ -21,7 +21,7 @@ export class Automation {
   for(const kind of Object.keys(products) as Product[]){
    const queued=[...this.production.queues.values()].flat().filter(o=>o.kind===kind).length;
    if(this.count(kind)+queued>=this.targets[kind])continue;
-   if(stock.mineral<products[kind].cost)continue;
+   if(stock.mineral<this.production.profile(kind).cost)continue;
    if(this.facilities.population+[...this.production.queues.values()].reduce((n,q)=>n+q.length,0)>=this.facilities.populationCap)break;
    const f=vehicles.filter(s=>s.kind===factoryFor(kind)&&(this.production.queues.get(s.id)?.length??0)<20).sort((a,b)=>(this.production.queues.get(a.id)?.length??0)-(this.production.queues.get(b.id)?.length??0))[0];
    if(f)this.production.enqueue(f.id,kind);
