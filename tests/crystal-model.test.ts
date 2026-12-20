@@ -21,3 +21,7 @@ it('artillery has four focusing crystals and reversible recoil',()=>{const g=cry
 
 import {crystalAircraft,animateCrystalAircraft} from '../src/render/crystal';
 it('aircraft has two wings and bounded banking',()=>{const g=crystalAircraft();expect(g.userData.wings).toHaveLength(2);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(2);expect(b.z).toBeLessThan(2);animateCrystalAircraft(g,1,2,.5);expect(g.userData.body.rotation.z).toBeCloseTo(-.35);expect(g.userData.wings[0].rotation.y).toBeCloseTo(-.18);animateCrystalAircraft(g,2,0,1);expect(g.userData.body.rotation.z).toBeCloseTo(0);expect(g.userData.wings[0].rotation.y).toBeCloseTo(0);});
+
+import {crystalHealer,animateCrystalHealer,crystalModels} from '../src/render/crystal';
+it('healer has four orbiting shards and reversible healing pulse',()=>{const g=crystalHealer();expect(g.userData.orbit.children).toHaveLength(4);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(1.2);expect(b.z).toBeLessThan(1.2);animateCrystalHealer(g,1,true);expect(g.userData.orbit.scale.x).toBeGreaterThan(1);animateCrystalHealer(g,2,false);expect(g.userData.orbit.scale.x).toBe(1);});
+it('registers nine distinct crystal model factories',()=>{expect(Object.keys(crystalModels).sort()).toEqual(['worker','light','heavy','commander','scout','walker','artillery','aircraft','drone'].sort());expect(new Set(Object.values(crystalModels)).size).toBe(9);});
