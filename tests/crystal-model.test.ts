@@ -27,3 +27,6 @@ it('healer has four orbiting shards and reversible healing pulse',()=>{const g=c
 it('registers nine distinct crystal model factories',()=>{expect(Object.keys(crystalModels).sort()).toEqual(['worker','light','heavy','commander','scout','walker','artillery','aircraft','drone'].sort());expect(new Set(Object.values(crystalModels)).size).toBe(9);});
 
 it('all crystal factories produce independent finite model transforms',()=>{for(const make of Object.values(crystalModels)){const a=make(),b=make();expect(a).not.toBe(b);expect(a.children[0]).not.toBe(b.children[0]);a.position.x=10;expect(b.position.x).toBe(0);a.updateMatrixWorld(true);a.traverse(o=>{expect(o.matrixWorld.elements.every(Number.isFinite)).toBe(true);});const bounds=new Box3().setFromObject(a);expect(bounds.isEmpty()).toBe(false);expect(bounds.min.y).toBeGreaterThanOrEqual(-.01);}});
+
+import {crystalHeadquarters,animateCrystalHeadquarters} from '../src/render/crystal';
+it('headquarters fits its footprint and animates eight orbiting crystals',()=>{const g=crystalHeadquarters();expect(g.userData.orbit.children).toHaveLength(8);animateCrystalHeadquarters(g,1);expect(g.userData.orbit.rotation.y).toBeCloseTo(.18);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThanOrEqual(7.8);expect(b.z).toBeLessThanOrEqual(7.8);});
