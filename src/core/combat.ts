@@ -2,7 +2,8 @@ import {World,type Entity,type Position} from './world';
 export type Stance='aggressive'|'defensive'|'hold'|'passive';
 export type Armor='light'|'heavy'|'air'|'structure';
 export type Weapon='kinetic'|'cannon'|'missile'|'shell';
-export function matchup(w:Weapon='kinetic',a:Armor='light'){return ({kinetic:{light:1.2,heavy:.7,air:0,structure:.8},cannon:{light:1,heavy:1.3,air:0,structure:1},missile:{light:1,heavy:.8,air:1.5,structure:.8},shell:{light:1.2,heavy:1,air:0,structure:1.5}})[w][a];}
+const matchups={kinetic:{light:1.2,heavy:.7,air:0,structure:.8},cannon:{light:1,heavy:1.3,air:0,structure:1},missile:{light:1,heavy:.8,air:1.5,structure:.8},shell:{light:1.2,heavy:1,air:0,structure:1.5}};
+export function matchup(w:Weapon='kinetic',a:Armor='light'){return matchups[w][a];}
 export interface Shield {capacity:number;value:number;delay:number}
 export function crystalShield(baseHp:number):Shield{return {capacity:baseHp*.5,value:baseHp*.5,delay:0};}
 export function restoreShield(baseHp:number,s?:Shield):Shield{const fresh=crystalShield(baseHp);return s&&Number.isFinite(s.value)&&Number.isFinite(s.delay)?{...fresh,value:Math.max(0,Math.min(fresh.capacity,s.value)),delay:Math.max(0,Math.min(5,s.delay))}:fresh;}
@@ -37,7 +38,7 @@ export class Combat {
  register(id:Entity,stats:Omit<Fighter,'remaining'|'hp'>){if(!this.world.positions.has(id)||![stats.maxHp,stats.damage,stats.range,stats.cooldown,stats.projectileSpeed].every(Number.isFinite)||stats.maxHp<=0||stats.damage<0||stats.range<0||stats.cooldown<=0||stats.projectileSpeed<=0)throw Error('Invalid fighter');this.fighters.set(id,{...stats,hp:stats.maxHp,remaining:0});}
  damageUnit(source:Entity,target:Entity,amount:number){const f=this.fighters.get(target);if(!f||!Number.isFinite(amount)||amount<=0)return;let absorbed=0;if(f.shield){absorbed=Math.min(f.shield.value,amount);f.shield.value-=absorbed;f.shield.delay=5;}const damage=Math.min(f.hp,amount-absorbed);f.hp-=damage;this.onDamage(source,target,damage+absorbed);if(f.hp===0){this.fighters.delete(target);this.aim.delete(target);this.manualMoves.delete(target);this.stances.delete(target);this.homes.delete(target);this.orders.delete(target);for(const [a,b] of this.orders)if(b===target)this.orders.delete(a);this.world.remove(target);this.onDeath(target);}}
  step(dt:number){if(!Number.isFinite(dt)||dt<=0)return;
- this.rebuildGrid();this.gridActive=true;try{this.chaseEnemies(dt);
+ this.gridActive=false;try{let needsGrid=this.aiTime+dt>=.5;if(!needsGrid)for(const f of this.fighters.values())if(f.damage>0&&f.remaining<=dt){needsGrid=true;break;}if(!needsGrid)for(const s of this.shots.values())if(s.arc&&s.arc.elapsed+dt>=s.arc.duration){needsGrid=true;break;}if(needsGrid){this.rebuildGrid();this.gridActive=true;}this.chaseEnemies(dt);
  for(const [id,f] of this.fighters){const p=this.world.positions.get(id);if(!p){this.fighters.delete(id);continue;}if(f.shield){const s=f.shield,available=Math.max(0,dt-s.delay);s.delay=Math.max(0,s.delay-dt);s.value=Math.min(s.capacity,s.value+available*s.capacity*.1);}f.remaining=Math.max(0,f.remaining-dt);if(f.remaining>0||f.damage===0||(this.stances.get(id)==='passive'&&!this.orders.has(id)))continue;
  let target:Entity|undefined,best=f.range;
  for(const [other,g] of this.candidates(p,f.range,this.orders.get(id))){if(g.team===f.team||!this.canHit(f,other)||g.hp<=0||(this.orders.has(id)&&this.orders.get(id)!==other))continue;const q=this.world.positions.get(other);if(!q)continue;const d=Math.hypot(q.x-p.x,q.z-p.z);if(d<=best&&(f.artillery||this.world.flying.has(id)||this.world.flying.has(other)||this.world.segment(p,q,0))){target=other;best=d;}}
