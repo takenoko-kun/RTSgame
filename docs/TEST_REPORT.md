@@ -324,3 +324,6 @@ CI 50641802731ログ55ファイル合格。Performance 50641802771 ログ取得�
 
 前回Performance 50641802771 Intel Xeon Platinum 8573C 100迂回平均16.8569→15.5364ms（7.8%削減）。最新 [{"name":"Performance","status":"in_progress","conclusion":null},{"name":"Pages","status":"completed","conclusion":"failure"},{"name":"CI","status":"in_progress","conclusion":null}]
 集団指令ログ取得待ち。負座標回帰テスト追加、今回未検証。
+
+Performance 50641914871 AMD EPYC 9V45、集団指令平均ms 100体1.3894→1.1918、500体10.0634→9.2567、1000体28.0390→23.7272、迂回100件9.1481→8.3067。最新 [{"name":"Performance","status":"in_progress","conclusion":null},{"name":"CI","status":"in_progress","conclusion":null},{"name":"Pages","status":"completed","conclusion":"failure"}]
+数値キー比較ログ取得待ち。今回未検証。

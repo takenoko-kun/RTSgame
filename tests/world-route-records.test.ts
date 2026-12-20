@@ -1,0 +1,2 @@
+import {it,expect} from 'vitest';import {World} from '../src/core/world';
+it('reconstructs valid routes across repeated searches and blocked destinations',()=>{const w=new World([{x:0,z:0,halfX:4,halfZ:12}],100);for(const z of [-8,0,8]){let p={x:-20,z};const goal={x:20,z},path=w.route(p,goal,.8);expect(path).not.toBeNull();for(const q of path!){expect(w.segment(p,q,.8)).toBe(true);p=q;}expect(p).toEqual(goal);}expect(w.route({x:-20,z:0},{x:0,z:0},.8)).toBeNull();});

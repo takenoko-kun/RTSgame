@@ -47,18 +47,18 @@ export class World {
   const key=(p:Position):number|string=>numeric?(p.x/size+offset)*span+(p.z/size+offset):p.x+','+p.z;
   const origin={x:Math.round(start.x/size)*size,z:Math.round(start.z/size)*size};
   let sequence=0;const open=new MinHeap<{key:number|string,p:Position,g:number,f:number,seq:number}>((a,b)=>a.f-b.f||a.seq-b.seq);
-  const costs=new Map<number|string,number>(),parents=new Map<number|string,number|string>(),points=new Map<number|string,Position>();
+  const records=new Map<number|string,{p:Position;g:number;parent?:number|string}>();
   for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
    const p={x:origin.x+x*size,z:origin.z+z*size};if(!this.segment(start,p,r))continue;
-   const k=key(p),g=dist(start,p);open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});costs.set(k,g);points.set(k,p);
+   const k=key(p),g=dist(start,p);open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});records.set(k,{p,g});
   }
   while(open.size){
-   const node=open.pop()!;const best=node.key;if(node.g!==costs.get(best))continue;
-   if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:number|string|undefined=best;while(k!==undefined){path.push(points.get(k)!);k=parents.get(k);}return path.reverse();}
+   const node=open.pop()!;const best=node.key;if(node.g!==records.get(best)?.g)continue;
+   if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:number|string|undefined=best;while(k!==undefined){const record=records.get(k)!;path.push(record.p);k=record.parent;}return path.reverse();}
    for(const [dx,dz] of neighbors){
     const p={x:node.p.x+dx*size,z:node.p.z+dz*size};
-    const k=key(p),g=node.g+(dx&&dz?Math.SQRT2*size:size);if(g>=(costs.get(k)??Infinity)||!this.segment(node.p,p,r))continue;
-    costs.set(k,g);parents.set(k,best);points.set(k,p);open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});
+    const k=key(p),g=node.g+(dx&&dz?Math.SQRT2*size:size);if(g>=(records.get(k)?.g??Infinity)||!this.segment(node.p,p,r))continue;
+    records.set(k,{p,g,parent:best});open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});
    }
   }return null;
  }
