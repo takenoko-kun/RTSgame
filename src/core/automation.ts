@@ -1,6 +1,10 @@
 import {Facilities} from './facilities';
 import {Production,products,factoryFor,type Product} from './production';
+export const componentRecipes={standard:{mineral:10,energy:5,time:4},crystal:{mineral:6,energy:9,time:4}};
 export class Automation {
+ recipe(){return this.production.crystal?componentRecipes.crystal:componentRecipes.standard;}
+ progressFor(id:number){return Math.min(1,(this.progress.get(id)??0)/this.recipe().time);}
+ resetProgress(){this.progress.clear();this.elapsed=0;}
  componentTarget=0;
  readonly targets:Record<Product,number>={worker:0,light:0,heavy:0,scout:0,walker:0,artillery:0,aircraft:0,drone:0};
  private progress=new Map<number,number>();
@@ -9,12 +13,13 @@ export class Automation {
  step(dt:number){
   if(!Number.isFinite(dt)||dt<=0)return;
   const stock=this.facilities.construction.economy.stock;
+  const recipe=this.recipe();
   const factories=this.facilities.completed.filter(s=>s.kind==='electronics');
   for(const id of this.progress.keys())if(!factories.some(s=>s.id===id))this.progress.delete(id);
   for(const f of factories){
-   if(stock.components>=this.componentTarget||stock.mineral<10||stock.energy<5)continue;
+   if(stock.components>=this.componentTarget||stock.mineral<recipe.mineral||stock.energy<recipe.energy)continue;
    const p=(this.progress.get(f.id)??0)+dt*(1+.15*Math.log(f.level))*this.facilities.efficiencyFor(f.id);
-   if(p>=4){stock.mineral-=10;stock.energy-=5;stock.components++;this.progress.set(f.id,0);}else this.progress.set(f.id,p);
+   if(p>=recipe.time){stock.mineral-=recipe.mineral;stock.energy-=recipe.energy;stock.components++;this.progress.set(f.id,0);}else this.progress.set(f.id,p);
   }
   this.elapsed+=dt;if(this.elapsed<1)return;this.elapsed=0;
   const vehicles=this.facilities.completed.filter(s=>(s.kind==='factory'||s.kind==='airfactory')&&(this.production.queues.get(s.id)?.length??0)<20);
