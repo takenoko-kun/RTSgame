@@ -13,7 +13,7 @@ jobs:
       - name: Checkout comparison baseline
         uses: actions/checkout@v4
         with:
-          ref: ed910ce14f1ae8580d6b75d89af0af7c2831b45a
+          ref: 8381e2195fab93b14c4110cb24ddd69b5a2ac93a
           path: baseline
       - run: npm install --prefix baseline
       - name: Record environment and benchmark

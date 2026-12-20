@@ -29,11 +29,10 @@ export class World {
  }
  segment(a:Position,b:Position,r:number):boolean {
   if(Math.abs(a.x)>this.limit-r||Math.abs(a.z)>this.limit-r||Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r)return false;
-  const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z);
+  const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z),dx=b.x-a.x,dz=b.z-a.z;
   for(const o of this.obstacles){
    if(maxX<o.x-o.halfX-r||minX>o.x+o.halfX+r||maxZ<o.z-o.halfZ-r||minZ>o.z+o.halfZ+r)continue;
    let lo=0,hi=1;
-   const dx=b.x-a.x,dz=b.z-a.z;
    if(Math.abs(dx)<1e-10){if(a.x<o.x-o.halfX-r||a.x>o.x+o.halfX+r)continue;}else{const t1=(o.x-o.halfX-r-a.x)/dx,t2=(o.x+o.halfX+r-a.x)/dx;lo=Math.max(lo,Math.min(t1,t2));hi=Math.min(hi,Math.max(t1,t2));if(lo>hi)continue;}
    if(Math.abs(dz)<1e-10){if(a.z<o.z-o.halfZ-r||a.z>o.z+o.halfZ+r)continue;}else{const t1=(o.z-o.halfZ-r-a.z)/dz,t2=(o.z+o.halfZ+r-a.z)/dz;lo=Math.max(lo,Math.min(t1,t2));hi=Math.min(hi,Math.max(t1,t2));}
    if(lo<=hi)return false;
@@ -46,6 +45,7 @@ export class World {
   const numeric=Number.isSafeInteger(span*span)&&span>0;
   const key=(p:Position):number|string=>numeric?(p.x/size+offset)*span+(p.z/size+offset):p.x+','+p.z;
   const origin={x:Math.round(start.x/size)*size,z:Math.round(start.z/size)*size};
+  const bound=this.limit-r,inside=(p:Position)=>Math.abs(p.x)<=bound&&Math.abs(p.z)<=bound;
   let sequence=0;const open=new MinHeap<{key:number|string,p:Position,g:number,f:number,seq:number}>((a,b)=>a.f-b.f||a.seq-b.seq);
   const records=new Map<number|string,{p:Position;g:number;parent?:number|string}>();
   for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
@@ -56,7 +56,7 @@ export class World {
    const node=open.pop()!;const best=node.key;if(node.g!==records.get(best)?.g)continue;
    if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:number|string|undefined=best;while(k!==undefined){const record:{p:Position;g:number;parent?:number|string}=records.get(k)!;path.push(record.p);k=record.parent;}return path.reverse();}
    for(const [dx,dz] of neighbors){
-    const p={x:node.p.x+dx*size,z:node.p.z+dz*size};
+    const p={x:node.p.x+dx*size,z:node.p.z+dz*size};if(!inside(p))continue;
     const k=key(p),g=node.g+(dx&&dz?Math.SQRT2*size:size);if(g>=(records.get(k)?.g??Infinity)||!this.segment(node.p,p,r))continue;
     records.set(k,{p,g,parent:best});open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});
    }
