@@ -1,0 +1,2 @@
+import {it,expect} from 'vitest';import {World} from '../src/core/world';
+it('rejects segments starting or ending inside obstacles and outside map',()=>{const w=new World([{x:0,z:0,halfX:2,halfZ:2}],10);expect(w.segment({x:0,z:0},{x:5,z:0},1)).toBe(false);expect(w.segment({x:5,z:0},{x:0,z:0},1)).toBe(false);expect(w.segment({x:5,z:5},{x:10,z:5},1)).toBe(false);expect(w.segment({x:4,z:4},{x:9,z:4},1)).toBe(true);});

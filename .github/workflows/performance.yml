@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          { node -v; npm -v; lscpu; free -m; echo BASELINE; npm run bench --prefix baseline; echo CURRENT; npm run bench -- --exclude 'baseline/**'; } | tee performance.txt
+          { node -v; npm -v; lscpu; free -m; cp tests/obstacle-scale.bench.ts baseline/tests/; echo BASELINE; npm run bench --prefix baseline; echo CURRENT; npm run bench -- --exclude 'baseline/**'; } | tee performance.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

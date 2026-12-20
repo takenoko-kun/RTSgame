@@ -27,7 +27,7 @@ export class World {
   return Math.abs(p.x)<=this.limit-r&&Math.abs(p.z)<=this.limit-r&&!this.obstacles.some(o=>Math.abs(p.x-o.x)<o.halfX+r&&Math.abs(p.z-o.z)<o.halfZ+r);
  }
  segment(a:Position,b:Position,r:number):boolean {
-  if(!this.clear(a,r)||!this.clear(b,r))return false;
+  if(Math.abs(a.x)>this.limit-r||Math.abs(a.z)>this.limit-r||Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r)return false;
   const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z);
   for(const o of this.obstacles){
    if(maxX<o.x-o.halfX-r||minX>o.x+o.halfX+r||maxZ<o.z-o.halfZ-r||minZ>o.z+o.halfZ+r)continue;
