@@ -36,3 +36,6 @@ it('generator fits four-meter footprint and has four construction stages',()=>{c
 
 import {crystalSupply,animateCrystalSupply} from '../src/render/crystal';
 it('supply has four stages and four independently animated pods',()=>{const g=crystalSupply();expect(g.children).toHaveLength(4);expect(g.userData.pods).toHaveLength(4);animateCrystalSupply(g,1,1);expect(g.userData.pods[0].position.y).not.toBe(1.05);animateCrystalSupply(g,1,0);expect(g.userData.pods[0].scale.y).toBeCloseTo(.58);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(4);expect(b.z).toBeLessThan(4);});
+
+import {crystalStorage,animateCrystalStorage} from '../src/render/crystal';
+it('storage shows bounded fill across four reserve crystals',()=>{const g=crystalStorage();expect(g.children).toHaveLength(4);expect(g.userData.reserves).toHaveLength(4);animateCrystalStorage(g,1,.5,true);expect(g.userData.reserves[0].scale.y).toBeCloseTo(.65);expect(g.userData.reserves[3].scale.y).toBeCloseTo(.18);animateCrystalStorage(g,2,2,false);expect(g.userData.reserves[3].scale.y).toBeCloseTo(.65);expect(g.userData.intake.scale.y).toBeCloseTo(.35);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(4);expect(b.z).toBeLessThan(4);});
