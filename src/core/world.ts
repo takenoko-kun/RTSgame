@@ -52,10 +52,10 @@ export class World {
   }
   while(open.size){
    const node=open.pop()!;const best=node.key;if(node.g!==costs.get(best))continue;
-   if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:string|undefined=best;while(k!==undefined){path.unshift(points.get(k)!);k=parents.get(k);}return path;}
+   if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:string|undefined=best;while(k!==undefined){path.push(points.get(k)!);k=parents.get(k);}return path.reverse();}
    for(const [dx,dz] of neighbors){
     const p={x:node.p.x+dx*size,z:node.p.z+dz*size};
-    const k=key(p),g=node.g+dist(node.p,p);if(g>=(costs.get(k)??Infinity)||!this.segment(node.p,p,r))continue;
+    const k=key(p),g=node.g+(dx&&dz?Math.SQRT2*size:size);if(g>=(costs.get(k)??Infinity)||!this.segment(node.p,p,r))continue;
     costs.set(k,g);parents.set(k,best);points.set(k,p);open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});
    }
   }return null;

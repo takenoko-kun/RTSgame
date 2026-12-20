@@ -1,0 +1,2 @@
+import {it,expect} from 'vitest';import {World} from '../src/core/world';
+it('reconstructs long detours in travel order',()=>{const w=new World([{x:0,z:0,halfX:4,halfZ:20}],100);let p={x:-15,z:0};const goal={x:15,z:0},path=w.route(p,goal,.8);expect(path).not.toBeNull();expect(path!.length).toBeGreaterThan(2);for(const q of path!){expect(w.segment(p,q,.8)).toBe(true);p=q;}expect(p).toEqual(goal);});
