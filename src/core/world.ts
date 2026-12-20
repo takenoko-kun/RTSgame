@@ -3,6 +3,7 @@ export type Entity = number;
 export interface Position { x:number; z:number }
 export interface Obstacle { x:number; z:number; halfX:number; halfZ:number }
 export interface Motion { speed:number; target:Position|null; path:Position[] }
+const neighbors:readonly (readonly [number,number])[]=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const dist=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.z-b.z);
 export class World {
  private nextId=1;
@@ -32,10 +33,9 @@ export class World {
   for(const o of this.obstacles){
    if(maxX<o.x-o.halfX-r||minX>o.x+o.halfX+r||maxZ<o.z-o.halfZ-r||minZ>o.z+o.halfZ+r)continue;
    let lo=0,hi=1;
-   for(const [start,end,min,max] of [[a.x,b.x,o.x-o.halfX-r,o.x+o.halfX+r],[a.z,b.z,o.z-o.halfZ-r,o.z+o.halfZ+r]]){
-    const d=end-start;if(Math.abs(d)<1e-10){if(start<min||start>max){lo=2;break;}continue;}
-    const t1=(min-start)/d,t2=(max-start)/d;lo=Math.max(lo,Math.min(t1,t2));hi=Math.min(hi,Math.max(t1,t2));if(lo>hi)break;
-   }
+   const dx=b.x-a.x,dz=b.z-a.z;
+   if(Math.abs(dx)<1e-10){if(a.x<o.x-o.halfX-r||a.x>o.x+o.halfX+r)continue;}else{const t1=(o.x-o.halfX-r-a.x)/dx,t2=(o.x+o.halfX+r-a.x)/dx;lo=Math.max(lo,Math.min(t1,t2));hi=Math.min(hi,Math.max(t1,t2));if(lo>hi)continue;}
+   if(Math.abs(dz)<1e-10){if(a.z<o.z-o.halfZ-r||a.z>o.z+o.halfZ+r)continue;}else{const t1=(o.z-o.halfZ-r-a.z)/dz,t2=(o.z+o.halfZ+r-a.z)/dz;lo=Math.max(lo,Math.min(t1,t2));hi=Math.min(hi,Math.max(t1,t2));}
    if(lo<=hi)return false;
   }return true;
  }
@@ -53,9 +53,9 @@ export class World {
   while(open.size){
    const node=open.pop()!;const best=node.key;if(node.g!==costs.get(best))continue;
    if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:string|undefined=best;while(k!==undefined){path.unshift(points.get(k)!);k=parents.get(k);}return path;}
-   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
-    const p={x:node.p.x+dx*size,z:node.p.z+dz*size};if(!this.segment(node.p,p,r))continue;
-    const k=key(p),g=node.g+dist(node.p,p);if(g>=(costs.get(k)??Infinity))continue;
+   for(const [dx,dz] of neighbors){
+    const p={x:node.p.x+dx*size,z:node.p.z+dz*size};
+    const k=key(p),g=node.g+dist(node.p,p);if(g>=(costs.get(k)??Infinity)||!this.segment(node.p,p,r))continue;
     costs.set(k,g);parents.set(k,best);points.set(k,p);open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});
    }
   }return null;

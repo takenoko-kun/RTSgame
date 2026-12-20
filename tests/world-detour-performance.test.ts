@@ -1,0 +1,2 @@
+import {it,expect} from 'vitest';import {World} from '../src/core/world';
+it('finds valid detours in both directions',()=>{const w=new World([{x:0,z:0,halfX:4,halfZ:12}],100);for(const sign of [-1,1]){let p={x:sign*15,z:0};const goal={x:-sign*15,z:0},route=w.route(p,goal,.8);expect(route).not.toBeNull();for(const q of route!){expect(w.segment(p,q,.8)).toBe(true);p=q;}expect(p).toEqual(goal);}});
