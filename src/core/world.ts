@@ -63,10 +63,10 @@ export class World {
   const r=this.radii.get(id)!;const path=this.flying.has(id)?(Math.abs(target.x)<=this.limit-r&&Math.abs(target.z)<=this.limit-r?[{...target}]:null):this.route(p,target,r);m.path=path??[];m.target=path?{...target}:null;
  }
  private free(id:Entity,a:Position,b:Position):boolean {
-  const r=this.radii.get(id)!;if(this.flying.has(id)?Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r:!this.segment(a,b,r))return false;
-  const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
-  for(const other of this.near(a,b,r)){const p=this.positions.get(other)!;if(other===id||this.flying.has(other)!==this.flying.has(id))continue;const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;
-   const sx=a.x+dx*t-p.x,sz=a.z+dz*t-p.z,limit=r+this.radii.get(other)!-1e-8;if(limit>0&&sx*sx+sz*sz<limit*limit)return false;
+  const r=this.radii.get(id)!,flying=this.flying.has(id);if(flying?Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r:!this.segment(a,b,r))return false;
+  const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz,minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z);
+  for(const other of this.near(a,b,r)){if(other===id||this.flying.has(other)!==flying)continue;const p=this.positions.get(other)!;const limit=r+this.radii.get(other)!-1e-8;if(limit<=0||p.x<=minX-limit||p.x>=maxX+limit||p.z<=minZ-limit||p.z>=maxZ+limit)continue;const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;
+   const sx=a.x+dx*t-p.x,sz=a.z+dz*t-p.z;if(sx*sx+sz*sz<limit*limit)return false;
   }return true;
  }
  step(dt:number):void {
