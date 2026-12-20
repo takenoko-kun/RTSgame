@@ -1,1 +1,18 @@
-export function validSnapshot(value:unknown):boolean{if(!value||typeof value!=='object')return false;const p=value as Record<string,unknown>;if(typeof p.seed!=='number'||!Number.isFinite(p.seed)||typeof p.elapsed!=='number'||!Number.isFinite(p.elapsed)||p.elapsed<0)return false;const stock=p.stock as Record<string,unknown>|undefined;if(!stock||!['mineral','energy','rare','components'].every(k=>typeof stock[k]==='number'&&Number.isFinite(stock[k])&&Number(stock[k])>=0))return false;if(!Array.isArray(p.deposits)||!(p.positions instanceof Map)||!(p.fighters instanceof Map)||!(p.motions instanceof Map)||!(p.radii instanceof Map)||!(p.sites instanceof Map)||!(p.explored instanceof Set))return false;for(const [id,q] of p.positions){if(!Number.isInteger(id)||!q||!Number.isFinite(q.x)||!Number.isFinite(q.z)||!p.fighters.has(id)||!p.motions.has(id)||!p.radii.has(id))return false;}return true;}
+import {isCivilization,movementProfile,type Civilization} from './civilizations';
+import type {Kind} from '../render/machines';
+const kinds=new Set(['worker','light','heavy','commander','scout','walker','artillery','aircraft','drone','enemyHQ']);
+const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
+const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object';
+export function validSnapshot(value:unknown):boolean{
+ if(!object(value))return false;const p=value;
+ if(!finite(p.seed)||!finite(p.elapsed)||p.elapsed<0||(p.civilization!==undefined&&!isCivilization(p.civilization)))return false;
+ if(!object(p.stock)||!['mineral','energy','rare','components'].every(k=>finite(p.stock && (p.stock as Record<string,unknown>)[k])&&Number((p.stock as Record<string,unknown>)[k])>=0))return false;
+ if(!Array.isArray(p.deposits)||!Array.isArray(p.unitKinds)||!(p.positions instanceof Map)||!(p.fighters instanceof Map)||!(p.motions instanceof Map)||!(p.radii instanceof Map)||!(p.sites instanceof Map)||!(p.explored instanceof Set))return false;
+ for(const k of ['stances','attackOrders','workers','powerPriorities','production','individuals','loadouts','squads','orders','ruins','enemyBases','baseNames','remains','retreat','scouts','bosses'])if(!(p[k] instanceof Map))return false;
+ if(!(p.generatedChunks instanceof Set)||!object(p.priorities)||!object(p.headquarters)||!object(p.raids)||!object(p.camera)||!['x','z','yaw','zoom'].every(k=>finite((p.camera as Record<string,unknown>)[k]))||Number(p.camera.zoom)<=0)return false;
+ if(!object(p.research)||!object(p.research.levels)||!['military','economy','building','support'].every(k=>Number.isSafeInteger((p.research as {levels:Record<string,number>}).levels[k])&&(p.research as {levels:Record<string,number>}).levels[k]>=0))return false;
+ const seen=new Set<number>();for(const entry of p.unitKinds){if(!Array.isArray(entry)||!Number.isSafeInteger(entry[0])||!kinds.has(entry[1])||seen.has(entry[0])||!p.positions.has(entry[0]))return false;seen.add(entry[0]);}
+ for(const [id,q] of p.positions){const f=p.fighters.get(id),m=p.motions.get(id),r=p.radii.get(id);if(!Number.isSafeInteger(id)||id<=0||!seen.has(id)||!q||!finite(q.x)||!finite(q.z)||!f||!finite(f.hp)||!finite(f.maxHp)||f.hp<=0||f.maxHp<=0||f.hp>f.maxHp||!m||!finite(m.speed)||m.speed<0||!Array.isArray(m.path)||!m.path.every((v:unknown)=>object(v)&&finite(v.x)&&finite(v.z))||!finite(r)||r<0)return false;}
+ return true;
+}
+export function restoredFlight(c:Civilization,units:Iterable<[number,string]>,fighters:Map<number,{team:number}>){const ids=new Set<number>();for(const [id,kind] of units){const f=fighters.get(id);if(f&&kind!=='enemyHQ'&&movementProfile(c,kind as Kind,f.team)==='air')ids.add(id);}return ids;}

@@ -4,6 +4,8 @@ export const componentRecipes={standard:{mineral:10,energy:5,time:4},crystal:{mi
 export class Automation {
  recipe(){return this.production.crystal?componentRecipes.crystal:componentRecipes.standard;}
  progressFor(id:number){return Math.min(1,(this.progress.get(id)??0)/this.recipe().time);}
+ snapshotProgress(){return {progress:new Map(this.progress),elapsed:this.elapsed};}
+ restoreProgress(state?:{progress:Map<number,number>;elapsed:number}){this.resetProgress();if(!state||!(state.progress instanceof Map))return;for(const [id,n] of state.progress)if(Number.isFinite(n)&&n>=0&&n<this.recipe().time&&this.facilities.completed.some(s=>s.id===id&&s.kind==='electronics'))this.progress.set(id,n);if(Number.isFinite(state.elapsed))this.elapsed=Math.max(0,Math.min(1,state.elapsed));}
  resetProgress(){this.progress.clear();this.elapsed=0;}
  componentTarget=0;
  readonly targets:Record<Product,number>={worker:0,light:0,heavy:0,scout:0,walker:0,artillery:0,aircraft:0,drone:0};
