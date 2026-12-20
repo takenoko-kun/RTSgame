@@ -33,3 +33,6 @@ aircraft:{maxHp:100,damage:34,speed:13,range:12,cooldown:1.4},
 drone:{maxHp:70,damage:0,speed:9,range:0,cooldown:1.5}
 };
 export function unitProfile(c:Civilization,k:Kind,team=1):OrganicStats|undefined{return team!==1?undefined:c==='crystal'?crystalStats[k]:c==='organic'?organicStats[k]:undefined;}
+
+export const crystalBuildingNames={generator:'エネルギー生成塔',supply:'人口供給晶',storage:'資源貯蔵晶',factory:'地上転送施設',airfactory:'航空転送施設',electronics:'共鳴結晶生成施設',recovery:'結晶修復施設',research:'共鳴研究施設',radar:'結晶索敵塔',outpost:'前線共鳴拠点',wall:'結晶防壁',gate:'結晶門',turret:'防衛結晶砲'} satisfies Record<import('./construction').BuildingKind,string>;
+export const headquartersNames:Record<Civilization,string>={machine:'司令部',organic:'群体中枢',crystal:'共鳴中枢'};
