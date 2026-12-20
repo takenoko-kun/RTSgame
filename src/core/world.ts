@@ -28,7 +28,9 @@ export class World {
  }
  segment(a:Position,b:Position,r:number):boolean {
   if(!this.clear(a,r)||!this.clear(b,r))return false;
+  const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z);
   for(const o of this.obstacles){
+   if(maxX<o.x-o.halfX-r||minX>o.x+o.halfX+r||maxZ<o.z-o.halfZ-r||minZ>o.z+o.halfZ+r)continue;
    let lo=0,hi=1;
    for(const [start,end,min,max] of [[a.x,b.x,o.x-o.halfX-r,o.x+o.halfX+r],[a.z,b.z,o.z-o.halfZ-r,o.z+o.halfZ+r]]){
     const d=end-start;if(Math.abs(d)<1e-10){if(start<min||start>max){lo=2;break;}continue;}
@@ -38,8 +40,8 @@ export class World {
   }return true;
  }
  route(start:Position,goal:Position,r:number):Position[]|null {
-  if(!this.clear(goal,r))return null;
   if(this.segment(start,goal,r))return [{...goal}];
+  if(!this.clear(goal,r))return null;
   const size=2,key=(p:Position)=>p.x+','+p.z;
   const origin={x:Math.round(start.x/size)*size,z:Math.round(start.z/size)*size};
   let sequence=0;const open=new MinHeap<{key:string,p:Position,g:number,f:number,seq:number}>((a,b)=>a.f-b.f||a.seq-b.seq);
@@ -72,7 +74,7 @@ export class World {
  step(dt:number):void {
   if(!Number.isFinite(dt)||dt<=0)return;
   for(const id of this.cells.keys())if(!this.positions.has(id))this.unindex(id);this.maxRadius=0;for(const [id,p] of this.positions){this.index(id,p);this.maxRadius=Math.max(this.maxRadius,this.radii.get(id)??0);}this.indexed=true;
-  try{for(const [id,m] of this.motions){const p=this.positions.get(id);if(!p||!m.target)continue;let travel=m.speed*dt;
+  try{for(const [id,m] of this.motions){if(!m.target)continue;const p=this.positions.get(id);if(!p)continue;let travel=m.speed*dt;
    while(m.path.length&&travel>0){const goal=m.path[0],d=dist(p,goal);if(d<1e-8){m.path.shift();continue;}
     const step=Math.min(travel,d),dx=(goal.x-p.x)/d,dz=(goal.z-p.z)/d;
     const next={x:p.x+dx*step,z:p.z+dz*step};
