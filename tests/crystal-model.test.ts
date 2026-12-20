@@ -15,3 +15,6 @@ it('scout has compact dimensions and rotating sensor',()=>{const g=crystalScout(
 
 import {crystalWalker,animateCrystalWalker} from '../src/render/crystal';
 it('walker has six articulated legs and elevated anti-air emitters',()=>{const g=crystalWalker();expect(g.userData.legs).toHaveLength(6);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(2);expect(b.z).toBeLessThan(2);animateCrystalWalker(g,.2,true,.5);expect(g.userData.legs[0].rotation.x).not.toBe(0);expect(g.userData.aim.rotation.x).toBeCloseTo(-.55);expect(g.userData.aim.position.z).toBeCloseTo(-.12);animateCrystalWalker(g,0,false,0);expect(g.userData.aim.position.z).toBeCloseTo(0);});
+
+import {crystalArtillery,animateCrystalArtillery} from '../src/render/crystal';
+it('artillery has four focusing crystals and reversible recoil',()=>{const g=crystalArtillery();expect(g.userData.focus.children).toHaveLength(4);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThanOrEqual(2);expect(b.z).toBeLessThan(2.5);animateCrystalArtillery(g,1,.5);expect(g.userData.cannon.position.z).toBeCloseTo(-.15);expect(g.userData.focus.scale.x).toBeCloseTo(1.2);animateCrystalArtillery(g,2,1);expect(g.userData.cannon.position.z).toBeCloseTo(.05);expect(g.userData.focus.scale.x).toBeCloseTo(1);});
