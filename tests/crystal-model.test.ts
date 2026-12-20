@@ -18,3 +18,6 @@ it('walker has six articulated legs and elevated anti-air emitters',()=>{const g
 
 import {crystalArtillery,animateCrystalArtillery} from '../src/render/crystal';
 it('artillery has four focusing crystals and reversible recoil',()=>{const g=crystalArtillery();expect(g.userData.focus.children).toHaveLength(4);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThanOrEqual(2);expect(b.z).toBeLessThan(2.5);animateCrystalArtillery(g,1,.5);expect(g.userData.cannon.position.z).toBeCloseTo(-.15);expect(g.userData.focus.scale.x).toBeCloseTo(1.2);animateCrystalArtillery(g,2,1);expect(g.userData.cannon.position.z).toBeCloseTo(.05);expect(g.userData.focus.scale.x).toBeCloseTo(1);});
+
+import {crystalAircraft,animateCrystalAircraft} from '../src/render/crystal';
+it('aircraft has two wings and bounded banking',()=>{const g=crystalAircraft();expect(g.userData.wings).toHaveLength(2);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(2);expect(b.z).toBeLessThan(2);animateCrystalAircraft(g,1,2,.5);expect(g.userData.body.rotation.z).toBeCloseTo(-.35);expect(g.userData.wings[0].rotation.y).toBeCloseTo(-.18);animateCrystalAircraft(g,2,0,1);expect(g.userData.body.rotation.z).toBeCloseTo(0);expect(g.userData.wings[0].rotation.y).toBeCloseTo(0);});
