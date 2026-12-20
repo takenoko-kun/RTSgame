@@ -9,3 +9,6 @@ it('heavy crystal has paired armor and bounded recoil',()=>{const g=crystalHeavy
 
 import {crystalCommander,animateCrystalCommander} from '../src/render/crystal';
 it('commander has eight orbiting crystals and reversible resonance',()=>{const g=crystalCommander();expect(g.userData.halo.children).toHaveLength(8);animateCrystalCommander(g,1,1);expect(g.userData.halo.scale.x).toBeGreaterThan(1);expect(g.userData.halo.rotation.y).toBeCloseTo(.35);animateCrystalCommander(g,2,0);expect(g.userData.halo.scale.x).toBe(1);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(4.3);expect(b.z).toBeLessThan(4.3);});
+
+import {crystalScout,animateCrystalScout} from '../src/render/crystal';
+it('scout has compact dimensions and rotating sensor',()=>{const g=crystalScout();const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(.8);expect(b.z).toBeLessThan(.8);expect(g.userData.sensor.children).toHaveLength(3);animateCrystalScout(g,1,true);expect(g.userData.sensor.rotation.y).toBe(2);expect(g.userData.body.rotation.x).toBeCloseTo(-.16);animateCrystalScout(g,2,false);expect(g.userData.body.rotation.x).toBe(0);});
