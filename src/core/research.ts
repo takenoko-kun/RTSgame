@@ -2,9 +2,11 @@ import {Facilities} from './facilities';
 export const technologies={military:{label:'軍事技術',cost:40},economy:{label:'経済技術',cost:35},building:{label:'建築技術',cost:35},support:{label:'支援技術',cost:40}};
 export type Branch=keyof typeof technologies;
 export const organicEvolution:Record<Branch,{label:string;cost:number;time:number;factor:number}>={military:{label:'戦闘器官進化',cost:45,time:22,factor:.065},economy:{label:'代謝効率進化',cost:30,time:18,factor:.06},building:{label:'甲殻形成進化',cost:35,time:20,factor:.055},support:{label:'再生能力進化',cost:40,time:20,factor:.07}};
+export const crystalResearch:typeof organicEvolution={military:{label:'共鳴戦闘技術',cost:50,time:24,factor:.07},economy:{label:'エネルギー循環技術',cost:40,time:20,factor:.065},building:{label:'結晶構造技術',cost:40,time:22,factor:.06},support:{label:'共鳴修復技術',cost:45,time:21,factor:.075}};
 export class Research {
  organic=false;
- profile(branch:Branch){return this.organic?organicEvolution[branch]:{...technologies[branch],time:20,factor:.05};}
+ crystal=false;
+ profile(branch:Branch){return this.crystal?crystalResearch[branch]:this.organic?organicEvolution[branch]:{...technologies[branch],time:20,factor:.05};}
  readonly levels:Record<Branch,number>={military:0,economy:0,building:0,support:0};
  active:{branch:Branch;progress:number;cost:number}|null=null;
  constructor(readonly facilities:Facilities){}
