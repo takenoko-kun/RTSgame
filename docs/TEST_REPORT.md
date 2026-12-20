@@ -321,3 +321,6 @@ CI 50641035584 ログ53ファイル合格。Performance 50640895988 Intel Xeon 6
 CI 50641169604成功54ファイル。Performance 50641169618成功 AMD EPYC 9V74、基準0ac8d48→c82b11f 障害物100件移動平均ms 100体 .7528→.0854、1000体 8.2972→.9810、10000体 94.5974→11.3627。今回未検証。
 
 CI 50641802731ログ55ファイル合格。Performance 50641802771 ログ取得待ち。長距離迂回回帰テスト追加。今回未検証。
+
+前回Performance 50641802771 Intel Xeon Platinum 8573C 100迂回平均16.8569→15.5364ms（7.8%削減）。最新 [{"name":"Performance","status":"in_progress","conclusion":null},{"name":"Pages","status":"completed","conclusion":"failure"},{"name":"CI","status":"in_progress","conclusion":null}]
+集団指令ログ取得待ち。負座標回帰テスト追加、今回未検証。

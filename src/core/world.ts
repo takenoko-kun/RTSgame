@@ -42,17 +42,19 @@ export class World {
  route(start:Position,goal:Position,r:number):Position[]|null {
   if(this.segment(start,goal,r))return [{...goal}];
   if(!this.clear(goal,r))return null;
-  const size=2,key=(p:Position)=>p.x+','+p.z;
+  const size=2,span=2*Math.ceil(this.limit/size)+5,offset=Math.ceil(this.limit/size)+2;
+  const numeric=Number.isSafeInteger(span*span)&&span>0;
+  const key=(p:Position):number|string=>numeric?(p.x/size+offset)*span+(p.z/size+offset):p.x+','+p.z;
   const origin={x:Math.round(start.x/size)*size,z:Math.round(start.z/size)*size};
-  let sequence=0;const open=new MinHeap<{key:string,p:Position,g:number,f:number,seq:number}>((a,b)=>a.f-b.f||a.seq-b.seq);
-  const costs=new Map<string,number>(),parents=new Map<string,string>(),points=new Map<string,Position>();
+  let sequence=0;const open=new MinHeap<{key:number|string,p:Position,g:number,f:number,seq:number}>((a,b)=>a.f-b.f||a.seq-b.seq);
+  const costs=new Map<number|string,number>(),parents=new Map<number|string,number|string>(),points=new Map<number|string,Position>();
   for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
    const p={x:origin.x+x*size,z:origin.z+z*size};if(!this.segment(start,p,r))continue;
    const k=key(p),g=dist(start,p);open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});costs.set(k,g);points.set(k,p);
   }
   while(open.size){
    const node=open.pop()!;const best=node.key;if(node.g!==costs.get(best))continue;
-   if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:string|undefined=best;while(k!==undefined){path.push(points.get(k)!);k=parents.get(k);}return path.reverse();}
+   if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:number|string|undefined=best;while(k!==undefined){path.push(points.get(k)!);k=parents.get(k);}return path.reverse();}
    for(const [dx,dz] of neighbors){
     const p={x:node.p.x+dx*size,z:node.p.z+dz*size};
     const k=key(p),g=node.g+(dx&&dz?Math.SQRT2*size:size);if(g>=(costs.get(k)??Infinity)||!this.segment(node.p,p,r))continue;
