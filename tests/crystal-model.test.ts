@@ -33,3 +33,6 @@ it('headquarters fits its footprint and animates eight orbiting crystals',()=>{c
 
 import {crystalGenerator,animateCrystalGenerator} from '../src/render/crystal';
 it('generator fits four-meter footprint and has four construction stages',()=>{const g=crystalGenerator();expect(g.children).toHaveLength(4);expect(g.userData.orbit.children).toHaveLength(6);animateCrystalGenerator(g,1,1);expect(g.userData.core.scale.y).not.toBe(1.1);animateCrystalGenerator(g,1,0);expect(g.userData.core.scale.y).toBeCloseTo(1.1);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(4);expect(b.z).toBeLessThan(4);});
+
+import {crystalSupply,animateCrystalSupply} from '../src/render/crystal';
+it('supply has four stages and four independently animated pods',()=>{const g=crystalSupply();expect(g.children).toHaveLength(4);expect(g.userData.pods).toHaveLength(4);animateCrystalSupply(g,1,1);expect(g.userData.pods[0].position.y).not.toBe(1.05);animateCrystalSupply(g,1,0);expect(g.userData.pods[0].scale.y).toBeCloseTo(.58);const b=new Box3().setFromObject(g).getSize(new Vector3());expect(b.x).toBeLessThan(4);expect(b.z).toBeLessThan(4);});
