@@ -66,7 +66,7 @@ export class World {
  segment(a:Position,b:Position,r:number):boolean {
   if(Math.abs(a.x)>this.limit-r||Math.abs(a.z)>this.limit-r||Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r)return false;
   const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z),dx=b.x-a.x,dz=b.z-a.z;
-  for(const o of this.obstaclesNear(minX-r,maxX+r,minZ-r,maxZ+r)){
+  for(const o of this.obstacleGrid?this.obstaclesNear(minX-r,maxX+r,minZ-r,maxZ+r):this.obstacles){
    if(maxX<o.x-o.halfX-r||minX>o.x+o.halfX+r||maxZ<o.z-o.halfZ-r||minZ>o.z+o.halfZ+r)continue;
    let lo=0,hi=1;
    if(Math.abs(dx)<1e-10){if(a.x<o.x-o.halfX-r||a.x>o.x+o.halfX+r)continue;}else{const t1=(o.x-o.halfX-r-a.x)/dx,t2=(o.x+o.halfX+r-a.x)/dx;lo=Math.max(lo,Math.min(t1,t2));hi=Math.min(hi,Math.max(t1,t2));if(lo>hi)continue;}
@@ -83,7 +83,7 @@ export class World {
   const origin={x:Math.round(start.x/size)*size,z:Math.round(start.z/size)*size};
   let sequence=0;const open=new MinHeap<{key:number|string,p:Position,g:number,f:number,seq:number}>((a,b)=>a.f-b.f||a.seq-b.seq);
   const records=new Map<number|string,{p:Position;g:number;parent?:number|string}>();
-  const blocked=new Set<number|string>();
+  const blocked=this.obstacles.length>=16?new Set<number|string>():null;
   const maxBlocked=4096;
   for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
    const p={x:origin.x+x*size,z:origin.z+z*size};if(!this.segment(start,p,r))continue;
@@ -96,8 +96,8 @@ export class World {
     const g=node.g+(dx&&dz?Math.SQRT2*size:size);
     const x=node.p.x+dx*size,z=node.p.z+dz*size;
     if(Math.abs(x)>this.limit-r||Math.abs(z)>this.limit-r)continue;
-    const k=numeric?Number(best)+dx*span+dz:x+','+z;const record=records.get(k);if(g>=(record?.g??Infinity)||blocked.has(k))continue;
-    const p={x,z};if(!this.segment(node.p,p,r)){if(blocked.size<maxBlocked&&!record&&!this.clear(p,r))blocked.add(k);continue;}
+    const k=numeric?Number(best)+dx*span+dz:x+','+z;const record=records.get(k);if(g>=(record?.g??Infinity)||blocked?.has(k))continue;
+    const p={x,z};if(!this.segment(node.p,p,r)){if(blocked&&blocked.size<maxBlocked&&!record&&!this.clear(p,r))blocked.add(k);continue;}
     records.set(k,{p,g,parent:best});open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});
    }
   }return null;
