@@ -276,3 +276,6 @@ Pages 50640058345 configure-pagesで404。リポジトリ管理画面でGitHub A
 
 
 2026-12-21: Combat.fireDefenseの全件走査は残る。mainのstepDefenseは定義を確認、実行経路の全確認未完了。砲台グリッドの実測未確認。
+
+
+2026-12-21: 旧stepDefenseはmain内で定義のみだったため削除。Combat.fireDefense APIは互換性のため保持。実ブラウザ・Pages・新規性能未確認。
