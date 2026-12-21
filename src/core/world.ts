@@ -11,6 +11,7 @@ export class World {
  private obstacleSnapshot=new Map<Obstacle,readonly [number,number,number,number]>();
  private obstacleValid=false;
  private obstacleSeen=new Set<Obstacle>();
+ private obstacleOrder:Obstacle[]=[];
  private obstacleGrid:Map<number,Map<number,Obstacle[]>>|null=null;
  private bounds(o:Obstacle):readonly [number,number,number,number]{return [Math.floor((o.x-o.halfX)/16),Math.floor((o.x+o.halfX)/16),Math.floor((o.z-o.halfZ)/16),Math.floor((o.z+o.halfZ)/16)];}
  private changeCells(o:Obstacle,add:boolean,bounds=this.bounds(o)){
@@ -29,10 +30,12 @@ export class World {
   if(this.obstacleGrid||this.obstacles.length<16)return run();
   if(!this.obstacleValid){this.obstacleStorage.clear();this.obstacleSnapshot.clear();}
   const current=this.obstacleSeen;current.clear();
-  for(const o of this.obstacles)current.add(o);
-  for(const [o,key] of this.obstacleSnapshot)if(!current.has(o)){this.changeCells(o,false,key);this.obstacleSnapshot.delete(o);}
-  for(const o of current){const old=this.obstacleSnapshot.get(o);if(old&&old[0]===Math.floor((o.x-o.halfX)/16)&&old[1]===Math.floor((o.x+o.halfX)/16)&&old[2]===Math.floor((o.z-o.halfZ)/16)&&old[3]===Math.floor((o.z+o.halfZ)/16))continue;const key=this.bounds(o);if(old!==undefined)this.changeCells(o,false,old);if(!this.changeCells(o,true,key)){this.obstacleValid=false;current.clear();return run();}this.obstacleSnapshot.set(o,key);}
-  current.clear();this.obstacleValid=true;this.obstacleGrid=this.obstacleStorage;try{return run();}finally{this.obstacleGrid=null;}
+  let sameOrder=this.obstacleValid&&this.obstacleOrder.length===this.obstacles.length;
+  if(sameOrder)for(let i=0;i<this.obstacles.length;i++)if(this.obstacleOrder[i]!==this.obstacles[i]){sameOrder=false;break;}
+  if(!sameOrder){for(const o of this.obstacles)current.add(o);
+  for(const [o,key] of this.obstacleSnapshot)if(!current.has(o)){this.changeCells(o,false,key);this.obstacleSnapshot.delete(o);}}
+  for(const o of sameOrder?this.obstacles:current){const old=this.obstacleSnapshot.get(o);if(old&&old[0]===Math.floor((o.x-o.halfX)/16)&&old[1]===Math.floor((o.x+o.halfX)/16)&&old[2]===Math.floor((o.z-o.halfZ)/16)&&old[3]===Math.floor((o.z+o.halfZ)/16))continue;const key=this.bounds(o);if(old!==undefined)this.changeCells(o,false,old);if(!this.changeCells(o,true,key)){this.obstacleValid=false;current.clear();return run();}this.obstacleSnapshot.set(o,key);}
+  if(!sameOrder)this.obstacleOrder=this.obstacles.slice();current.clear();this.obstacleValid=true;this.obstacleGrid=this.obstacleStorage;try{return run();}finally{this.obstacleGrid=null;}
  }
  private *obstaclesNear(minX:number,maxX:number,minZ:number,maxZ:number):Iterable<Obstacle>{
   const grid=this.obstacleGrid,x0=Math.floor(minX/16),x1=Math.floor(maxX/16),z0=Math.floor(minZ/16),z1=Math.floor(maxZ/16);
