@@ -7,6 +7,23 @@ const neighbors:readonly (readonly [number,number])[]=[[1,0],[-1,0],[0,1],[0,-1]
 const dist=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.z-b.z);
 export class World {
  private nextId=1;
+ private obstacleGrid:Map<number,Map<number,Obstacle[]>>|null=null;
+ // Scoped index: callers must not mutate obstacles during the synchronous batch.
+ withObstacleGrid<T>(run:()=>T):T {
+  if(this.obstacleGrid||this.obstacles.length<16)return run();
+  const grid=new Map<number,Map<number,Obstacle[]>>();
+  for(const o of this.obstacles){
+   const x0=Math.floor((o.x-o.halfX)/16),x1=Math.floor((o.x+o.halfX)/16),z0=Math.floor((o.z-o.halfZ)/16),z1=Math.floor((o.z+o.halfZ)/16);
+   if(![x0,x1,z0,z1].every(Number.isSafeInteger)||x1<x0||z1<z0||(x1-x0+1)*(z1-z0+1)>4096)return run();
+   for(let x=x0;x<=x1;x++){let row=grid.get(x);if(!row){row=new Map();grid.set(x,row);}for(let z=z0;z<=z1;z++){let bucket=row.get(z);if(!bucket){bucket=[];row.set(z,bucket);}bucket.push(o);}}
+  }
+  this.obstacleGrid=grid;try{return run();}finally{this.obstacleGrid=null;}
+ }
+ private *obstaclesNear(minX:number,maxX:number,minZ:number,maxZ:number):Iterable<Obstacle>{
+  const grid=this.obstacleGrid,x0=Math.floor(minX/16),x1=Math.floor(maxX/16),z0=Math.floor(minZ/16),z1=Math.floor(maxZ/16);
+  if(!grid||![x0,x1,z0,z1].every(Number.isSafeInteger)||(x1-x0+1)*(z1-z0+1)>this.obstacles.length){yield* this.obstacles;return;}
+  const seen=new Set<Obstacle>();for(let x=x0;x<=x1;x++){const row=grid.get(x);if(!row)continue;for(let z=z0;z<=z1;z++)for(const o of row.get(z)??[]){if(!seen.has(o)){seen.add(o);yield o;}}}
+ }
  private buckets=new Map<number,Map<number,Set<Entity>>>();private cells=new Map<Entity,{x:number;z:number}>();private indexed=false;private maxRadius=0;private cellSize=8;private bucketPool:Set<Entity>[]=[];
  private unindex(id:Entity){const old=this.cells.get(id);if(!old)return;const row=this.buckets.get(old.x),b=row?.get(old.z);b?.delete(id);if(b&&!b.size){row!.delete(old.z);this.bucketPool.push(b);if(!row!.size)this.buckets.delete(old.x);}this.cells.delete(id);}
  private index(id:Entity,p:Position){const x=Math.floor(p.x/this.cellSize),z=Math.floor(p.z/this.cellSize),old=this.cells.get(id);if(old?.x===x&&old.z===z)return;if(old)this.unindex(id);let row=this.buckets.get(x);if(!row){row=new Map();this.buckets.set(x,row);}let b=row.get(z);if(!b){b=this.bucketPool.pop()??new Set<Entity>();row.set(z,b);}b.add(id);this.cells.set(id,{x,z});}
@@ -30,7 +47,7 @@ export class World {
  segment(a:Position,b:Position,r:number):boolean {
   if(Math.abs(a.x)>this.limit-r||Math.abs(a.z)>this.limit-r||Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r)return false;
   const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z),dx=b.x-a.x,dz=b.z-a.z;
-  for(const o of this.obstacles){
+  for(const o of this.obstaclesNear(minX-r,maxX+r,minZ-r,maxZ+r)){
    if(maxX<o.x-o.halfX-r||minX>o.x+o.halfX+r||maxZ<o.z-o.halfZ-r||minZ>o.z+o.halfZ+r)continue;
    let lo=0,hi=1;
    if(Math.abs(dx)<1e-10){if(a.x<o.x-o.halfX-r||a.x>o.x+o.halfX+r)continue;}else{const t1=(o.x-o.halfX-r-a.x)/dx,t2=(o.x+o.halfX+r-a.x)/dx;lo=Math.max(lo,Math.min(t1,t2));hi=Math.min(hi,Math.max(t1,t2));if(lo>hi)continue;}
@@ -38,7 +55,8 @@ export class World {
    if(lo<=hi)return false;
   }return true;
  }
- route(start:Position,goal:Position,r:number):Position[]|null {
+ route(start:Position,goal:Position,r:number):Position[]|null {return this.withObstacleGrid(()=>this.routeIndexed(start,goal,r));}
+ private routeIndexed(start:Position,goal:Position,r:number):Position[]|null {
   if(this.segment(start,goal,r))return [{...goal}];
   if(!this.clear(start,r)||!this.clear(goal,r))return null;
   const size=2,span=2*Math.ceil(this.limit/size)+5,offset=Math.ceil(this.limit/size)+2;
@@ -78,7 +96,7 @@ export class World {
   if(!Number.isFinite(dt)||dt<=0)return;
   let active=false;for(const m of this.motions.values())if(m.target){active=true;break;}if(!active)return;
   for(const id of this.cells.keys())if(!this.positions.has(id))this.unindex(id);this.maxRadius=0;for(const [id,p] of this.positions){this.index(id,p);this.maxRadius=Math.max(this.maxRadius,this.radii.get(id)??0);}this.indexed=true;
-  try{for(const [id,m] of this.motions){if(!m.target)continue;const p=this.positions.get(id);if(!p)continue;let travel=m.speed*dt;
+  try{this.withObstacleGrid(()=>{for(const [id,m] of this.motions){if(!m.target)continue;const p=this.positions.get(id);if(!p)continue;let travel=m.speed*dt;
    while(m.path.length&&travel>0){const goal=m.path[0],d=dist(p,goal);if(d<1e-8){m.path.shift();continue;}
     const step=Math.min(travel,d),dx=(goal.x-p.x)/d,dz=(goal.z-p.z)/d;
     const next={x:p.x+dx*step,z:p.z+dz*step};
@@ -86,6 +104,6 @@ export class World {
     else {const r=this.radii.get(id)!;const side=Math.min(step,.2);for(const sign of [1,-1]){const q={x:p.x-dz*side*sign,z:p.z+dx*side*sign};if(this.free(id,p,q)&&(this.flying.has(id)||this.segment(q,goal,r))){p.x=q.x;p.z=q.z;this.index(id,p);break;}}break;}
    }
    if(!m.path.length)m.target=null;
-  }}finally{this.indexed=false;if(this.bucketPool.length>this.positions.size+128)this.bucketPool.length=this.positions.size+128;}
+  }});}finally{this.indexed=false;if(this.bucketPool.length>this.positions.size+128)this.bucketPool.length=this.positions.size+128;}
  }
 }
