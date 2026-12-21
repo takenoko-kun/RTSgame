@@ -1,0 +1,2 @@
+import {it,expect} from 'vitest';import {World} from '../src/core/world';
+it('updates existing position objects during movement',()=>{const w=new World([],100);const id=w.spawn({x:0,z:0},4,.5);const p=w.positions.get(id)!;w.move(id,{x:8,z:0});w.step(1);expect(w.positions.get(id)).toBe(p);expect(p.x).toBeCloseTo(4);expect(p.z).toBe(0);});

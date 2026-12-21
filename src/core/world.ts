@@ -82,8 +82,8 @@ export class World {
    while(m.path.length&&travel>0){const goal=m.path[0],d=dist(p,goal);if(d<1e-8){m.path.shift();continue;}
     const step=Math.min(travel,d),dx=(goal.x-p.x)/d,dz=(goal.z-p.z)/d;
     const next={x:p.x+dx*step,z:p.z+dz*step};
-    if(this.free(id,p,next)){Object.assign(p,next);this.index(id,p);travel-=step;if(step>=d-1e-8)m.path.shift();}
-    else {const r=this.radii.get(id)!;const side=Math.min(step,.2);for(const sign of [1,-1]){const q={x:p.x-dz*side*sign,z:p.z+dx*side*sign};if(this.free(id,p,q)&&(this.flying.has(id)||this.segment(q,goal,r))){Object.assign(p,q);this.index(id,p);break;}}break;}
+    if(this.free(id,p,next)){p.x=next.x;p.z=next.z;this.index(id,p);travel-=step;if(step>=d-1e-8)m.path.shift();}
+    else {const r=this.radii.get(id)!;const side=Math.min(step,.2);for(const sign of [1,-1]){const q={x:p.x-dz*side*sign,z:p.z+dx*side*sign};if(this.free(id,p,q)&&(this.flying.has(id)||this.segment(q,goal,r))){p.x=q.x;p.z=q.z;this.index(id,p);break;}}break;}
    }
    if(!m.path.length)m.target=null;
   }}finally{this.indexed=false;if(this.bucketPool.length>this.positions.size+128)this.bucketPool.length=this.positions.size+128;}
