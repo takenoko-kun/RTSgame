@@ -31,7 +31,7 @@ export class World {
   if(!this.obstacleValid){this.obstacleStorage.clear();this.obstacleSnapshot.clear();this.obstacleOrder=[];}
   const current=this.obstacleSeen;current.clear();
   let sameOrder=this.obstacleValid&&this.obstacleOrder.length===this.obstacles.length;
-  if(sameOrder)for(let i=0;i<this.obstacles.length;i++)if(this.obstacleOrder[i]!==this.obstacles[i]){sameOrder=false;break;}
+  if(sameOrder)for(let i=0;i<this.obstacles.length;i++){const o=this.obstacles[i];if(this.obstacleOrder[i]!==o){sameOrder=false;break;}}
   if(!sameOrder){for(const o of this.obstacles)current.add(o);
   for(const [o,key] of this.obstacleSnapshot)if(!current.has(o)){this.changeCells(o,false,key);this.obstacleSnapshot.delete(o);}}
   for(const o of sameOrder?this.obstacles:current){const old=this.obstacleSnapshot.get(o);if(old&&old[0]===Math.floor((o.x-o.halfX)/16)&&old[1]===Math.floor((o.x+o.halfX)/16)&&old[2]===Math.floor((o.z-o.halfZ)/16)&&old[3]===Math.floor((o.z+o.halfZ)/16))continue;const key=this.bounds(o);if(old!==undefined)this.changeCells(o,false,old);if(!this.changeCells(o,true,key)){this.obstacleValid=false;current.clear();return run();}this.obstacleSnapshot.set(o,key);}
@@ -117,7 +117,7 @@ export class World {
   for(const id of this.cells.keys())if(!this.positions.has(id))this.unindex(id);this.maxRadius=0;for(const [id,p] of this.positions){this.index(id,p);this.maxRadius=Math.max(this.maxRadius,this.radii.get(id)??0);}this.indexed=true;
   try{this.withObstacleGrid(()=>{for(const [id,m] of this.motions){if(!m.target)continue;const p=this.positions.get(id);if(!p)continue;let travel=m.speed*dt;
    while(m.path.length&&travel>0){const goal=m.path[0],d=dist(p,goal);if(d<1e-8){m.path.shift();continue;}
-    const step=Math.min(travel,d),dx=(goal.x-p.x)/d,dz=(goal.z-p.z)/d;
+    const step=Math.min(travel,d),inv=1/d,dx=(goal.x-p.x)*inv,dz=(goal.z-p.z)*inv;
     const next={x:p.x+dx*step,z:p.z+dz*step};
     if(this.free(id,p,next)){p.x=next.x;p.z=next.z;this.index(id,p);travel-=step;if(step>=d-1e-8)m.path.shift();}
     else {const r=this.radii.get(id)!;const side=Math.min(step,.2);for(const sign of [1,-1]){const q={x:p.x-dz*side*sign,z:p.z+dx*side*sign};if(this.free(id,p,q)&&(this.flying.has(id)||this.segment(q,goal,r))){p.x=q.x;p.z=q.z;this.index(id,p);break;}}break;}

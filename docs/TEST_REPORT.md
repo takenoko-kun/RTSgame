@@ -424,3 +424,6 @@ CI 50705486682成功65ファイル、Performance 50705486723成功 AMD EPYC 7763
 
 
 2026-12-21: 9714296 CI 50817048479 / Performance 50817048578成功。Pages 50817048403 configure-pagesで404。新規回帰未実行。
+
+
+2026-12-21: 8fd6107 CI 50817659909 / Performance 50817659970成功。AMD EPYC 9V74、10000障害物1000判定18.5742→0.5487ms、建築障害物100/1000/10000個0.0136/0.0983/2.1625ms。Pages 50817659858 Resource not accessible by integration。新規回帰未実行。
