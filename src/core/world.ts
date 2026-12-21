@@ -3,6 +3,7 @@ export type Entity = number;
 export interface Position { x:number; z:number }
 export interface Obstacle { x:number; z:number; halfX:number; halfZ:number }
 export interface Motion { speed:number; target:Position|null; path:Position[] }
+const OBSTACLE_INDEX_MIN=16;
 const neighbors:readonly (readonly [number,number])[]=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const dist=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.z-b.z);
 export class World {
@@ -27,7 +28,7 @@ export class World {
  replanRoutes(){this.withObstacleGrid(()=>{for(const [id,m] of this.motions)if(m.target)this.move(id,m.target);});}
  // Validate public-array mutations at each outer batch; only changed cells are updated.
  withObstacleGrid<T>(run:()=>T):T {
-  if(this.obstacleGrid||this.obstacles.length<16)return run();
+  if(this.obstacleGrid||this.obstacles.length<OBSTACLE_INDEX_MIN)return run();
   if(!this.obstacleValid){this.obstacleStorage.clear();this.obstacleSnapshot.clear();this.obstacleOrder=[];}
   const current=this.obstacleSeen;current.clear();
   let sameOrder=this.obstacleValid&&this.obstacleOrder.length===this.obstacles.length;
@@ -83,7 +84,7 @@ export class World {
   const origin={x:Math.round(start.x/size)*size,z:Math.round(start.z/size)*size};
   let sequence=0;const open=new MinHeap<{key:number|string,p:Position,g:number,f:number,seq:number}>((a,b)=>a.f-b.f||a.seq-b.seq);
   const records=new Map<number|string,{p:Position;g:number;parent?:number|string}>();
-  const blocked=this.obstacles.length>=16?new Set<number|string>():null;
+  const blocked=this.obstacleGrid?new Set<number|string>():null;
   const maxBlocked=4096;
   for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
    const p={x:origin.x+x*size,z:origin.z+z*size};if(!this.segment(start,p,r))continue;
