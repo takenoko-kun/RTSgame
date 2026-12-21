@@ -7,23 +7,31 @@ const neighbors:readonly (readonly [number,number])[]=[[1,0],[-1,0],[0,1],[0,-1]
 const dist=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.z-b.z);
 export class World {
  private nextId=1;
- private obstacleStorage=new Map<number,Map<number,Obstacle[]>>();private obstacleRows:Map<number,Obstacle[]>[]=[];private obstacleBuckets:Obstacle[][]=[];
- invalidateObstacleGrid(){this.obstacleGrid=null;}
- addObstacle(o:Obstacle){this.invalidateObstacleGrid();this.obstacles.push(o);}
- removeObstacle(o:Obstacle){const i=this.obstacles.indexOf(o);if(i<0)return false;this.invalidateObstacleGrid();this.obstacles.splice(i,1);return true;}
+ private obstacleStorage=new Map<number,Map<number,Obstacle[]>>();
+ private obstacleSnapshot=new Map<Obstacle,string>();
+ private obstacleValid=false;
+ private obstacleGrid:Map<number,Map<number,Obstacle[]>>|null=null;
+ private bounds(o:Obstacle){return [Math.floor((o.x-o.halfX)/16),Math.floor((o.x+o.halfX)/16),Math.floor((o.z-o.halfZ)/16),Math.floor((o.z+o.halfZ)/16)];}
+ private signature(o:Obstacle){return this.bounds(o).join(',');}
+ private changeCells(o:Obstacle,add:boolean,signature=this.signature(o)){
+  const [x0,x1,z0,z1]=signature.split(',').map(Number);
+  if(![x0,x1,z0,z1].every(Number.isSafeInteger)||x1<x0||z1<z0||(x1-x0+1)*(z1-z0+1)>4096)return false;
+  for(let x=x0;x<=x1;x++){let row=this.obstacleStorage.get(x);if(!row){if(!add)continue;row=new Map();this.obstacleStorage.set(x,row);}for(let z=z0;z<=z1;z++){let bucket=row.get(z);if(add){if(!bucket){bucket=[];row.set(z,bucket);}bucket.push(o);}else if(bucket){const i=bucket.indexOf(o);if(i>=0)bucket.splice(i,1);if(!bucket.length)row.delete(z);}}if(!row.size)this.obstacleStorage.delete(x);}
+  return true;
+ }
+ invalidateObstacleGrid(){this.obstacleGrid=null;this.obstacleValid=false;}
+ addObstacle(o:Obstacle){this.obstacleGrid=null;this.obstacles.push(o);if(this.obstacleValid&&!this.obstacleSnapshot.has(o)){const key=this.signature(o);this.obstacleValid=this.changeCells(o,true,key);if(this.obstacleValid)this.obstacleSnapshot.set(o,key);}}
+ removeObstacle(o:Obstacle){const i=this.obstacles.indexOf(o);if(i<0)return false;this.obstacleGrid=null;this.obstacles.splice(i,1);if(this.obstacleValid&&!this.obstacles.includes(o)){const key=this.obstacleSnapshot.get(o);if(key!==undefined)this.changeCells(o,false,key);this.obstacleSnapshot.delete(o);}return true;}
  replanBlockedRoutes(){this.withObstacleGrid(()=>{for(const [id,m] of this.motions){if(!m.target||this.flying.has(id))continue;let from=this.positions.get(id);if(!from)continue;const r=this.radii.get(id)??0;for(const to of m.path){if(!this.segment(from,to,r)){this.move(id,m.target);break;}from=to;}}});}
  replanRoutes(){this.withObstacleGrid(()=>{for(const [id,m] of this.motions)if(m.target)this.move(id,m.target);});}
- private obstacleGrid:Map<number,Map<number,Obstacle[]>>|null=null;
- // Scoped index: callers must not mutate obstacles during the synchronous batch.
+ // Validate public-array mutations at each outer batch; only changed cells are updated.
  withObstacleGrid<T>(run:()=>T):T {
   if(this.obstacleGrid||this.obstacles.length<16)return run();
-  const grid=this.obstacleStorage;for(const row of grid.values()){for(const bucket of row.values()){bucket.length=0;this.obstacleBuckets.push(bucket);}row.clear();this.obstacleRows.push(row);}grid.clear();
-  for(const o of this.obstacles){
-   const x0=Math.floor((o.x-o.halfX)/16),x1=Math.floor((o.x+o.halfX)/16),z0=Math.floor((o.z-o.halfZ)/16),z1=Math.floor((o.z+o.halfZ)/16);
-   if(![x0,x1,z0,z1].every(Number.isSafeInteger)||x1<x0||z1<z0||(x1-x0+1)*(z1-z0+1)>4096)return run();
-   for(let x=x0;x<=x1;x++){let row=grid.get(x);if(!row){row=this.obstacleRows.pop()??new Map();grid.set(x,row);}for(let z=z0;z<=z1;z++){let bucket=row.get(z);if(!bucket){bucket=this.obstacleBuckets.pop()??[];row.set(z,bucket);}bucket.push(o);}}
-  }
-  if(this.obstacleRows.length>128)this.obstacleRows.length=128;if(this.obstacleBuckets.length>512)this.obstacleBuckets.length=512;this.obstacleGrid=grid;try{return run();}finally{this.obstacleGrid=null;}
+  if(!this.obstacleValid){this.obstacleStorage.clear();this.obstacleSnapshot.clear();}
+  const current=new Set(this.obstacles);
+  for(const [o,key] of this.obstacleSnapshot)if(!current.has(o)){this.changeCells(o,false,key);this.obstacleSnapshot.delete(o);}
+  for(const o of current){const key=this.signature(o),old=this.obstacleSnapshot.get(o);if(old===key)continue;if(old!==undefined)this.changeCells(o,false,old);if(!this.changeCells(o,true,key)){this.obstacleValid=false;return run();}this.obstacleSnapshot.set(o,key);}
+  this.obstacleValid=true;this.obstacleGrid=this.obstacleStorage;try{return run();}finally{this.obstacleGrid=null;}
  }
  private *obstaclesNear(minX:number,maxX:number,minZ:number,maxZ:number):Iterable<Obstacle>{
   const grid=this.obstacleGrid,x0=Math.floor(minX/16),x1=Math.floor(maxX/16),z0=Math.floor(minZ/16),z1=Math.floor(maxZ/16);
