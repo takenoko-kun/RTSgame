@@ -315,3 +315,6 @@ Pages 50640058345 configure-pagesで404。リポジトリ管理画面でGitHub A
 
 
 2026-12-21: Pagesは管理者がSettings > Pages > GitHub Actionsを設定する必要あり。全件照合削減は未達。新規性能・ブラウザ未確認。
+
+
+2026-12-22: 障害物全件照合は維持。新規性能・ブラウザ未確認。Pages管理者設定待ち。

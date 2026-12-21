@@ -35,7 +35,7 @@ export class World {
   if(!sameOrder){for(const o of this.obstacles)current.add(o);
   for(const [o,key] of this.obstacleSnapshot)if(!current.has(o)){this.changeCells(o,false,key);this.obstacleSnapshot.delete(o);}}
   for(const o of sameOrder?this.obstacles:current){const old=this.obstacleSnapshot.get(o);if(old&&old[0]===Math.floor((o.x-o.halfX)/16)&&old[1]===Math.floor((o.x+o.halfX)/16)&&old[2]===Math.floor((o.z-o.halfZ)/16)&&old[3]===Math.floor((o.z+o.halfZ)/16))continue;const key=this.bounds(o);if(old!==undefined)this.changeCells(o,false,old);if(!this.changeCells(o,true,key)){this.obstacleValid=false;current.clear();return run();}this.obstacleSnapshot.set(o,key);}
-  if(!sameOrder)this.obstacleOrder=this.obstacles.slice();current.clear();this.obstacleValid=true;this.obstacleGrid=this.obstacleStorage;try{return run();}finally{this.obstacleGrid=null;}
+  if(!sameOrder){this.obstacleOrder.length=this.obstacles.length;for(let i=0;i<this.obstacles.length;i++)this.obstacleOrder[i]=this.obstacles[i];}current.clear();this.obstacleValid=true;this.obstacleGrid=this.obstacleStorage;try{return run();}finally{this.obstacleGrid=null;}
  }
  private *obstaclesNear(minX:number,maxX:number,minZ:number,maxZ:number):Iterable<Obstacle>{
   const grid=this.obstacleGrid,x0=Math.floor(minX/16),x1=Math.floor(maxX/16),z0=Math.floor(minZ/16),z1=Math.floor(maxZ/16);
@@ -43,9 +43,9 @@ export class World {
   if(x0===x1&&z0===z1){yield* grid.get(x0)?.get(z0)??[];return;}
   for(let x=x0;x<=x1;x++){const row=grid.get(x);if(!row)continue;for(let z=z0;z<=z1;z++)for(const o of row.get(z)??[]){if(x===Math.max(x0,Math.floor((o.x-o.halfX)/16))&&z===Math.max(z0,Math.floor((o.z-o.halfZ)/16)))yield o;}}
  }
- private buckets=new Map<number,Map<number,Set<Entity>>>();private cells=new Map<Entity,{x:number;z:number}>();private indexed=false;private maxRadius=0;private cellSize=8;private bucketPool:Set<Entity>[]=[];
- private unindex(id:Entity){const old=this.cells.get(id);if(!old)return;const row=this.buckets.get(old.x),b=row?.get(old.z);b?.delete(id);if(b&&!b.size){row!.delete(old.z);this.bucketPool.push(b);if(!row!.size)this.buckets.delete(old.x);}this.cells.delete(id);}
- private index(id:Entity,p:Position){const x=Math.floor(p.x/this.cellSize),z=Math.floor(p.z/this.cellSize),old=this.cells.get(id);if(old?.x===x&&old.z===z)return;if(old)this.unindex(id);let row=this.buckets.get(x);if(!row){row=new Map();this.buckets.set(x,row);}let b=row.get(z);if(!b){b=this.bucketPool.pop()??new Set<Entity>();row.set(z,b);}b.add(id);this.cells.set(id,{x,z});}
+ private buckets=new Map<number,Map<number,Set<Entity>>>();private cells=new Map<Entity,{x:number;z:number}>();private indexed=false;private maxRadius=0;private cellSize=8;private bucketPool:Set<Entity>[]=[];private unitRowPool:Map<number,Set<Entity>>[]=[];
+ private unindex(id:Entity){const old=this.cells.get(id);if(!old)return;const row=this.buckets.get(old.x),b=row?.get(old.z);b?.delete(id);if(b&&!b.size){row!.delete(old.z);this.bucketPool.push(b);if(!row!.size){this.buckets.delete(old.x);this.unitRowPool.push(row!);}}this.cells.delete(id);}
+ private index(id:Entity,p:Position){const x=Math.floor(p.x/this.cellSize),z=Math.floor(p.z/this.cellSize),old=this.cells.get(id);if(old?.x===x&&old.z===z)return;if(old)this.unindex(id);let row=this.buckets.get(x);if(!row){row=this.unitRowPool.pop()??new Map();this.buckets.set(x,row);}let b=row.get(z);if(!b){b=this.bucketPool.pop()??new Set<Entity>();row.set(z,b);}b.add(id);this.cells.set(id,{x,z});}
  private *near(a:Position,b:Position,r:number):Iterable<Entity>{if(!this.indexed){yield* this.positions.keys();return;}const pad=r+this.maxRadius,minX=Math.floor((Math.min(a.x,b.x)-pad)/this.cellSize),maxX=Math.floor((Math.max(a.x,b.x)+pad)/this.cellSize),minZ=Math.floor((Math.min(a.z,b.z)-pad)/this.cellSize),maxZ=Math.floor((Math.max(a.z,b.z)+pad)/this.cellSize);for(let x=minX;x<=maxX;x++){const row=this.buckets.get(x);if(!row)continue;for(let z=minZ;z<=maxZ;z++){const bucket=row.get(z);if(bucket)yield* bucket;}}}
 
  readonly positions=new Map<Entity,Position>();
@@ -106,8 +106,8 @@ export class World {
  }
  private free(id:Entity,a:Position,b:Position):boolean {
   const r=this.radii.get(id)!,flying=this.flying.has(id);if(flying?Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r:!this.segment(a,b,r))return false;
-  const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz,minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z);
-  for(const other of this.near(a,b,r)){if(other===id||this.flying.has(other)!==flying)continue;const p=this.positions.get(other)!;const limit=r+this.radii.get(other)!-1e-8;if(limit<=0||p.x<=minX-limit||p.x>=maxX+limit||p.z<=minZ-limit||p.z>=maxZ+limit)continue;const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;
+  const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz,invLen=len?1/len:0,minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z);
+  for(const other of this.near(a,b,r)){if(other===id||this.flying.has(other)!==flying)continue;const p=this.positions.get(other)!;const limit=r+this.radii.get(other)!-1e-8;if(limit<=0||p.x<=minX-limit||p.x>=maxX+limit||p.z<=minZ-limit||p.z>=maxZ+limit)continue;const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)*invLen)):0;
    const sx=a.x+dx*t-p.x,sz=a.z+dz*t-p.z;if(sx*sx+sz*sz<limit*limit)return false;
   }return true;
  }
@@ -123,6 +123,6 @@ export class World {
     else {const r=this.radii.get(id)!;const side=Math.min(step,.2);for(const sign of [1,-1]){const q={x:p.x-dz*side*sign,z:p.z+dx*side*sign};if(this.free(id,p,q)&&(this.flying.has(id)||this.segment(q,goal,r))){p.x=q.x;p.z=q.z;this.index(id,p);break;}}break;}
    }
    if(!m.path.length)m.target=null;
-  }});}finally{this.indexed=false;if(this.bucketPool.length>this.positions.size+128)this.bucketPool.length=this.positions.size+128;}
+  }});}finally{this.indexed=false;if(this.bucketPool.length>this.positions.size+128)this.bucketPool.length=this.positions.size+128;if(this.unitRowPool.length>128)this.unitRowPool.length=128;}
  }
 }
