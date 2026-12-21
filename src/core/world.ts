@@ -114,12 +114,12 @@ export class World {
   if(!Number.isFinite(dt)||dt<=0)return;
   let active=false,groundActive=false;for(const [id,m] of this.motions)if(m.target){active=true;if(!this.flying.has(id)){groundActive=true;break;}}if(!active)return;
   for(const id of this.cells.keys())if(!this.positions.has(id))this.unindex(id);this.maxRadius=0;this.maxAirRadius=0;for(const [id,p] of this.positions){this.index(id,p);const r=this.radii.get(id)??0;if(this.flying.has(id))this.maxAirRadius=Math.max(this.maxAirRadius,r);else this.maxRadius=Math.max(this.maxRadius,r);}this.indexed=true;
-  try{const advance=()=>{for(const [id,m] of this.motions){if(!m.target)continue;const p=this.positions.get(id);if(!p)continue;let travel=m.speed*dt;
+  try{const next:Position={x:0,z:0},q:Position={x:0,z:0};const advance=()=>{for(const [id,m] of this.motions){if(!m.target)continue;const p=this.positions.get(id);if(!p)continue;let travel=m.speed*dt;
    while(m.path.length&&travel>0){const goal=m.path[0],d=dist(p,goal);if(d<1e-8){m.path.shift();continue;}
     const step=Math.min(travel,d),inv=1/d,dx=(goal.x-p.x)*inv,dz=(goal.z-p.z)*inv;
-    const next={x:p.x+dx*step,z:p.z+dz*step};
+    next.x=p.x+dx*step;next.z=p.z+dz*step;
     if(this.free(id,p,next)){p.x=next.x;p.z=next.z;this.index(id,p);travel-=step;if(step>=d-1e-8)m.path.shift();}
-    else {const r=this.radii.get(id)!;const side=Math.min(step,.2);for(let sign=1;sign>=-1;sign-=2){const q={x:p.x-dz*side*sign,z:p.z+dx*side*sign};if(this.free(id,p,q)&&(this.flying.has(id)||this.segment(q,goal,r))){p.x=q.x;p.z=q.z;this.index(id,p);break;}}break;}
+    else {const r=this.radii.get(id)!;const side=Math.min(step,.2);for(let sign=1;sign>=-1;sign-=2){q.x=p.x-dz*side*sign;q.z=p.z+dx*side*sign;if(this.free(id,p,q)&&(this.flying.has(id)||this.segment(q,goal,r))){p.x=q.x;p.z=q.z;this.index(id,p);break;}}break;}
    }
    if(!m.path.length)m.target=null;
   }};if(groundActive)this.withObstacleGrid(advance);else advance();}finally{this.indexed=false;if(this.bucketPool.length>this.positions.size+128)this.bucketPool.length=this.positions.size+128;if(this.unitRowPool.length>128)this.unitRowPool.length=128;}
