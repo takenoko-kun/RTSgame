@@ -1,4 +1,4 @@
-import {bench,describe} from 'vitest';
+import {bench,describe} from './bench-harness';
 import {World} from '../src/core/world';
 import {Combat} from '../src/core/combat';
 for(const count of [100,500,1000,3000,10000])describe('isolated '+count+' units',()=>{

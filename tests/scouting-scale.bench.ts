@@ -1,4 +1,4 @@
-import {bench,describe} from 'vitest';
+import {bench,describe} from './bench-harness';
 import {World} from '../src/core/world';
 import {Combat} from '../src/core/combat';
 import {Fog} from '../src/core/fog';

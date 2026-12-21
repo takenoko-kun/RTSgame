@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          { node -v; npm -v; lscpu; free -m; cp tests/obstacle-scale.bench.ts tests/route-scale.bench.ts tests/group-scale.bench.ts tests/idle-scale.bench.ts tests/scouting-scale.bench.ts tests/obstacle-query-scale.bench.ts tests/mixed-layer-scale.bench.ts tests/route-threshold.bench.ts baseline/tests/; echo BASELINE; npm run bench --prefix baseline; echo CURRENT; npm run bench -- --exclude 'baseline/**'; } | tee performance.txt
+          { node -v; npm -v; lscpu; free -m; mkdir -p baseline/scripts; cp scripts/bench.mjs baseline/scripts/; cp tests/bench-harness.ts tests/bench-entry.ts baseline/tests/; rm -f baseline/tests/*.bench.ts; for f in tests/*.bench.ts; do case "$f" in *construction-obstacle*|*isolated-scale*) continue;; esac; cp "$f" baseline/tests/; done; echo BASELINE; (cd baseline && node scripts/bench.mjs); echo CURRENT; npm run bench; } | tee performance.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

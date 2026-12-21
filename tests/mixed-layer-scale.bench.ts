@@ -1,4 +1,4 @@
-import {bench,describe} from 'vitest';
+import {bench,describe} from './bench-harness';
 import {World} from '../src/core/world';
 for(const n of [100,1000,10000])describe('mixed air ground '+n,()=>{
  const w=new World([],10000),side=Math.ceil(Math.sqrt(n/2));

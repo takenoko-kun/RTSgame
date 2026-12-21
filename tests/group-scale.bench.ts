@@ -1,2 +1,2 @@
-import {bench,describe} from 'vitest';import {World} from '../src/core/world';
+import {bench,describe} from './bench-harness';import {World} from '../src/core/world';
 for(const count of [100,500,1000])describe('group orders '+count,()=>{const w=new World([{x:0,z:0,halfX:4,halfZ:12}],1000);const ids:number[]=[];for(let i=0;i<count;i++)ids.push(w.spawn({x:-20-Math.floor(i/50)*2,z:(i%50)*2-50},4,.5));bench('group move orders',()=>{for(let i=0;i<ids.length;i++)w.move(ids[i],{x:20+Math.floor(i/50)*2,z:(i%50)*2-50});},{time:500,iterations:10});});

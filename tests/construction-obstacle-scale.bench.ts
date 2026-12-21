@@ -1,4 +1,4 @@
-import {bench,describe} from 'vitest';
+import {bench,describe} from './bench-harness';
 import {World,type Obstacle} from '../src/core/world';
 for(const n of [100,1000,10000])describe('construction obstacle mutation '+n,()=>{
  const w=new World(Array.from({length:n},(_,i)=>({x:i%100*16+100,z:Math.floor(i/100)*16+100,halfX:2,halfZ:2})),10000);

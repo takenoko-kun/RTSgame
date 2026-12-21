@@ -1,0 +1,3 @@
+let group='';
+export function describe(name:string,fn:()=>void){const old=group;group=old?old+' / '+name:name;try{fn();}finally{group=old;}}
+export function bench(name:string,fn:()=>void,options:{time?:number;iterations?:number}={}){for(let i=0;i<3;i++)fn();const samples:number[]=[];const start=performance.now();do{const t=performance.now();fn();samples.push(performance.now()-t);}while(samples.length<(options.iterations??10)||performance.now()-start<(options.time??500));samples.sort((a,b)=>a-b);console.log(group+' / '+name+' | mean '+(samples.reduce((a,b)=>a+b,0)/samples.length).toFixed(4)+' ms | p95 '+samples[Math.ceil(samples.length*.95)-1].toFixed(4)+' ms | n '+samples.length);}

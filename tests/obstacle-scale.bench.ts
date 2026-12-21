@@ -1,4 +1,4 @@
-import {bench,describe} from 'vitest';
+import {bench,describe} from './bench-harness';
 import {World,type Obstacle} from '../src/core/world';
 for(const count of [100,1000,10000])describe('obstacle movement '+count,()=>{
  const obstacles:Obstacle[]=Array.from({length:100},(_,i)=>({x:(i%10)*16+4,z:Math.floor(i/10)*16+4,halfX:1,halfZ:1}));

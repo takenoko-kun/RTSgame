@@ -1,4 +1,4 @@
-import {bench,describe} from 'vitest';
+import {bench,describe} from './bench-harness';
 import {World} from '../src/core/world';
 for(const n of [2,8,15,16,32,100,1000])describe('route obstacle threshold '+n,()=>{
  const w=new World([{x:0,z:0,halfX:4,halfZ:12},{x:12,z:8,halfX:3,halfZ:6}],10000);
