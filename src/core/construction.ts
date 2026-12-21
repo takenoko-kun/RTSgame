@@ -16,7 +16,7 @@ export class Construction{
  upgrade(id:number){const s=this.sites.get(id);if(!s?.complete)return false;const cost=this.upgradeCost(s);if(this.economy.stock.mineral<cost)return false;this.economy.stock.mineral-=cost;const ratio=s.hp/s.maxHp;s.level++;s.maxHp=buildingHp[s.kind]*(1+.15*Math.log(s.level));s.hp=s.maxHp*ratio;return true;}
  snap(p:Position){return {x:Math.round(p.x/2)*2,z:Math.round(p.z/2)*2};}
  wallLine(a:Position,b:Position){a=this.snap(a);b=this.snap(b);const dx=b.x-a.x,dz=b.z-a.z;const horizontal=Math.abs(dx)>=Math.abs(dz);const delta=horizontal?dx:dz;return Array.from({length:Math.min(51,Math.abs(delta)/2+1)},(_,i)=>({x:a.x+(horizontal?Math.sign(delta)*i*2:0),z:a.z+(horizontal?0:Math.sign(delta)*i*2)}));}
- reserveWallLine(a:Position,b:Position){const points=this.wallLine(a,b);if(points.some(p=>!this.valid('wall',p))||this.economy.stock.mineral<points.length*buildings.wall.cost)return [];return points.map(p=>this.reserve('wall',p)!).filter(Boolean);}
+ reserveWallLine(a:Position,b:Position,rotation=0){const points=this.wallLine(a,b);if(points.some(p=>!this.valid('wall',p))||this.economy.stock.mineral<points.length*buildings.wall.cost)return [];return points.map(p=>this.reserve('wall',p,rotation)!).filter(Boolean);}
  canClaim:(p:Position)=>boolean=()=>false;
  owns(p:Position){return Math.hypot(p.x,p.z-8)<=25||[...this.sites.values()].some(s=>s.complete&&s.kind==='outpost'&&Math.hypot(p.x-s.position.x,p.z-s.position.z)<=25);}
  private overlapsSite(p:Position,h:number){for(const s of this.sites.values())if(Math.abs(p.x-s.position.x)<h+s.obstacle.halfX&&Math.abs(p.z-s.position.z)<h+s.obstacle.halfZ)return true;return false;}
