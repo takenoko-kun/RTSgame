@@ -74,9 +74,8 @@ export class World {
    if(lo<=hi)return false;
   }return true;
  }
- route(start:Position,goal:Position,r:number):Position[]|null {return this.withObstacleGrid(()=>this.routeIndexed(start,goal,r));}
+ route(start:Position,goal:Position,r:number):Position[]|null {if(this.segment(start,goal,r))return [{...goal}];return this.withObstacleGrid(()=>this.routeIndexed(start,goal,r));}
  private routeIndexed(start:Position,goal:Position,r:number):Position[]|null {
-  if(this.segment(start,goal,r))return [{...goal}];
   if(!this.clear(start,r)||!this.clear(goal,r))return null;
   const size=2,span=2*Math.ceil(this.limit/size)+5,offset=Math.ceil(this.limit/size)+2;
   const numeric=Number.isSafeInteger(span*span)&&span>0;
@@ -120,7 +119,7 @@ export class World {
     const step=Math.min(travel,d),inv=1/d,dx=(goal.x-p.x)*inv,dz=(goal.z-p.z)*inv;
     const next={x:p.x+dx*step,z:p.z+dz*step};
     if(this.free(id,p,next)){p.x=next.x;p.z=next.z;this.index(id,p);travel-=step;if(step>=d-1e-8)m.path.shift();}
-    else {const r=this.radii.get(id)!;const side=Math.min(step,.2);for(const sign of [1,-1]){const q={x:p.x-dz*side*sign,z:p.z+dx*side*sign};if(this.free(id,p,q)&&(this.flying.has(id)||this.segment(q,goal,r))){p.x=q.x;p.z=q.z;this.index(id,p);break;}}break;}
+    else {const r=this.radii.get(id)!;const side=Math.min(step,.2);for(let sign=1;sign>=-1;sign-=2){const q={x:p.x-dz*side*sign,z:p.z+dx*side*sign};if(this.free(id,p,q)&&(this.flying.has(id)||this.segment(q,goal,r))){p.x=q.x;p.z=q.z;this.index(id,p);break;}}break;}
    }
    if(!m.path.length)m.target=null;
   }};if(groundActive)this.withObstacleGrid(advance);else advance();}finally{this.indexed=false;if(this.bucketPool.length>this.positions.size+128)this.bucketPool.length=this.positions.size+128;if(this.unitRowPool.length>128)this.unitRowPool.length=128;}
