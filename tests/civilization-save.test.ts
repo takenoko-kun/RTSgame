@@ -7,3 +7,26 @@ function fixture(c:Civilization){const p={civilization:c,seed:1,elapsed:0,stock:
 it('round trips all civilizations and reconstructs flight for legacy saves',()=>{for(const c of ['machine','organic','crystal'] as Civilization[]){const p=fixture(c);expect(validSnapshot(p)).toBe(true);expect(decodeSave(encodeSave(p),validSnapshot)).toEqual(p);expect(restoredFlight(c,[[1,'aircraft']],p.fighters)).toEqual(new Set([1]));}});
 it('rejects corrupt fighter and missing restore maps and selects valid backup',()=>{const good=fixture('crystal'),bad=fixture('crystal');bad.fighters.get(1)!.hp=NaN;expect(validSnapshot(bad)).toBe(false);expect(validSnapshot({...good,orders:null})).toBe(false);expect(selectValid({slot:'a',version:1,savedAt:2,payload:bad},[{slot:'a',version:1,savedAt:1,payload:good}],validSnapshot)?.recovered).toBe(true);});
 it('retries failed autosave after five seconds',async()=>{let calls=0;const store={write:async()=>{if(++calls===1)throw Error('temporary');}} as unknown as SaveStore<number>;const a=new Autosave(store,'a',()=>1);await a.step(30);await a.step(4);expect(calls).toBe(1);await a.step(1);expect(calls).toBe(2);});
+
+import {canRebuild,emergencyStock} from '../src/core/rebuild';
+import {Progression} from '../src/core/progression';
+it('round trips rebuilt civilization growth and research for all three factions',async()=>{
+ for(const c of ['machine','organic','crystal'] as Civilization[]){
+  const p=fixture(c),growth=new Progression();growth.register(2,'worker','lost');growth.gain(2,500);growth.death(2);
+  expect(canRebuild(0,[])).toBe(true);growth.register(3,'worker','rebuilt');emergencyStock(p.stock);
+  p.research.levels.military=4;
+  const payload={...p,headquarters:{hp:1000,maxHp:1000},sharedGrowth:growth.shared,individuals:growth.individuals,fallen:false};
+  let saved:unknown;const store={write:async(_slot:string,value:unknown)=>{saved=structuredClone(value);}} as unknown as SaveStore<typeof payload>;
+  await new Autosave(store,'rebuilt',()=>payload).step(30);
+  expect(validSnapshot(saved)).toBe(true);expect(decodeSave(encodeSave(saved),validSnapshot)).toEqual(payload);
+  expect(growth.individuals.get(3)!.level).toBe(1);expect(growth.shared.get('worker')!.level).toBeGreaterThan(1);
+ }
+});
+it('rejects corrupt headquarters and growth records and recovers valid backup',()=>{
+ const good={...fixture('crystal'),headquarters:{hp:0,maxHp:1000},sharedGrowth:new Map([['worker',{level:3,xp:10}]])};
+ expect(validSnapshot(good)).toBe(true);
+ for(const bad of [{...good,headquarters:{hp:NaN,maxHp:1000}},{...good,sharedGrowth:new Map([['worker',{level:0,xp:10}]])},{...good,individuals:new Map([[2,{kind:'worker',alive:false,level:31,xp:0}]])}]){
+  expect(validSnapshot(bad)).toBe(false);expect(selectValid({slot:'a',version:1,savedAt:2,payload:bad},[{slot:'a',version:1,savedAt:1,payload:good}],validSnapshot)?.recovered).toBe(true);
+ }
+ expect(canRebuild(NaN,[])).toBe(false);
+});
