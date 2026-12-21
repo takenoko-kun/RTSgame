@@ -279,3 +279,6 @@ Pages 50640058345 configure-pagesで404。リポジトリ管理画面でGitHub A
 
 
 2026-12-21: 旧stepDefenseはmain内で定義のみだったため削除。Combat.fireDefense APIは互換性のため保持。実ブラウザ・Pages・新規性能未確認。
+
+
+2026-12-21: 新規戦闘最適化のCI・性能・実ブラウザ未確認。追跡周期のグリッド構築は維持。Pages失敗継続。
