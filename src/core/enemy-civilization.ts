@@ -2,6 +2,8 @@ import type {Position} from './world';
 export interface EnemyBase {key:string;position:Position;mineral:number;workers:number;factories:number;research:number;production:number;units:Set<number>;headquarters?:number;destroyed:boolean}
 export class EnemyCivilizations {
  difficulty=1;
+ /** Stable faction IDs for discovered bases; 1 is player, 2 is legacy raiders. */
+ factionId(key:string):number{const keys=[...this.bases.keys()];const index=keys.indexOf(key);if(index<0)throw Error('Unknown enemy base');return index+3;}
  private warElapsed=0;
  readonly bases=new Map<string,EnemyBase>();private elapsed=0;
  constructor(readonly spawn:(base:EnemyBase,kind:'light'|'heavy')=>number|undefined,readonly alive:(id:number)=>boolean){}
