@@ -9,6 +9,10 @@ export class World {
  private nextId=1;
  private obstacleStorage=new Map<number,Map<number,Obstacle[]>>();private obstacleRows:Map<number,Obstacle[]>[]=[];private obstacleBuckets:Obstacle[][]=[];
  invalidateObstacleGrid(){this.obstacleGrid=null;}
+ addObstacle(o:Obstacle){this.invalidateObstacleGrid();this.obstacles.push(o);}
+ removeObstacle(o:Obstacle){const i=this.obstacles.indexOf(o);if(i<0)return false;this.invalidateObstacleGrid();this.obstacles.splice(i,1);return true;}
+ replanBlockedRoutes(){this.withObstacleGrid(()=>{for(const [id,m] of this.motions){if(!m.target||this.flying.has(id))continue;let from=this.positions.get(id);if(!from)continue;const r=this.radii.get(id)??0;for(const to of m.path){if(!this.segment(from,to,r)){this.move(id,m.target);break;}from=to;}}});}
+ replanRoutes(){this.withObstacleGrid(()=>{for(const [id,m] of this.motions)if(m.target)this.move(id,m.target);});}
  private obstacleGrid:Map<number,Map<number,Obstacle[]>>|null=null;
  // Scoped index: callers must not mutate obstacles during the synchronous batch.
  withObstacleGrid<T>(run:()=>T):T {
