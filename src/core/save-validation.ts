@@ -1,3 +1,4 @@
+import {validDifficulty} from './difficulty';
 import {isCivilization,movementProfile,type Civilization} from './civilizations';
 import type {Kind} from '../render/machines';
 const kinds=new Set(['worker','light','heavy','commander','scout','walker','artillery','aircraft','drone','enemyHQ']);
@@ -16,6 +17,7 @@ export function validSnapshot(value:unknown):boolean{
  if(!(p.individuals instanceof Map))return false;
  for(const [id,u] of p.individuals){if(!Number.isSafeInteger(id)||id<=0||!object(u)||typeof u.kind!=='string'||typeof u.alive!=='boolean'||!Number.isSafeInteger(u.level)||Number(u.level)<1||Number(u.level)>30||!finite(u.xp)||u.xp<0)return false;}
  for(const [id,s] of p.sites){if(!object(s)||id!==s.id||!object(s.position)||!finite(s.position.x)||!finite(s.position.z)||!object(s.obstacle)||!finite(s.obstacle.halfX)||!finite(s.obstacle.halfZ)||s.obstacle.halfX<=0||s.obstacle.halfZ<=0||(s.rotation!==undefined&&(!Number.isInteger(s.rotation)||Number(s.rotation)<0||Number(s.rotation)>3)))return false;}
+ if(p.difficulty!==undefined&&!validDifficulty(p.difficulty))return false;
  const seen=new Set<number>();for(const entry of p.unitKinds){if(!Array.isArray(entry)||!Number.isSafeInteger(entry[0])||!kinds.has(entry[1])||seen.has(entry[0])||!p.positions.has(entry[0]))return false;seen.add(entry[0]);}
  for(const [id,q] of p.positions){const f=p.fighters.get(id),m=p.motions.get(id),r=p.radii.get(id);if(!Number.isSafeInteger(id)||id<=0||!seen.has(id)||!q||!finite(q.x)||!finite(q.z)||!f||!finite(f.hp)||!finite(f.maxHp)||f.hp<=0||f.maxHp<=0||f.hp>f.maxHp||!m||!finite(m.speed)||m.speed<0||!Array.isArray(m.path)||!m.path.every((v:unknown)=>object(v)&&finite(v.x)&&finite(v.z))||!finite(r)||r<0)return false;}
  return true;
