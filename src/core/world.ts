@@ -83,6 +83,7 @@ export class World {
   const origin={x:Math.round(start.x/size)*size,z:Math.round(start.z/size)*size};
   let sequence=0;const open=new MinHeap<{key:number|string,p:Position,g:number,f:number,seq:number}>((a,b)=>a.f-b.f||a.seq-b.seq);
   const records=new Map<number|string,{p:Position;g:number;parent?:number|string}>();
+  const blocked=new Set<number|string>();
   for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
    const p={x:origin.x+x*size,z:origin.z+z*size};if(!this.segment(start,p,r))continue;
    const k=key(p),g=dist(start,p);open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});records.set(k,{p,g});
@@ -93,8 +94,8 @@ export class World {
    for(const [dx,dz] of neighbors){
     const g=node.g+(dx&&dz?Math.SQRT2*size:size);
     const x=node.p.x+dx*size,z=node.p.z+dz*size;
-    const k=numeric?Number(best)+dx*span+dz:x+','+z;if(g>=(records.get(k)?.g??Infinity))continue;
-    const p={x,z};if(!this.segment(node.p,p,r))continue;
+    const k=numeric?Number(best)+dx*span+dz:x+','+z;if(blocked.has(k)||g>=(records.get(k)?.g??Infinity))continue;
+    const p={x,z};if(!records.has(k)&&!this.clear(p,r)){blocked.add(k);continue;}if(!this.segment(node.p,p,r))continue;
     records.set(k,{p,g,parent:best});open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});
    }
   }return null;
