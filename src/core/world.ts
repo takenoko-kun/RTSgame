@@ -25,7 +25,7 @@ export class World {
   const grid=this.obstacleGrid,x0=Math.floor(minX/16),x1=Math.floor(maxX/16),z0=Math.floor(minZ/16),z1=Math.floor(maxZ/16);
   if(!grid||![x0,x1,z0,z1].every(Number.isSafeInteger)||(x1-x0+1)*(z1-z0+1)>this.obstacles.length){yield* this.obstacles;return;}
   if(x0===x1&&z0===z1){yield* grid.get(x0)?.get(z0)??[];return;}
-  const seen=new Set<Obstacle>();for(let x=x0;x<=x1;x++){const row=grid.get(x);if(!row)continue;for(let z=z0;z<=z1;z++)for(const o of row.get(z)??[]){if(!seen.has(o)){seen.add(o);yield o;}}}
+  for(let x=x0;x<=x1;x++){const row=grid.get(x);if(!row)continue;for(let z=z0;z<=z1;z++)for(const o of row.get(z)??[]){if(x===Math.max(x0,Math.floor((o.x-o.halfX)/16))&&z===Math.max(z0,Math.floor((o.z-o.halfZ)/16)))yield o;}}
  }
  private buckets=new Map<number,Map<number,Set<Entity>>>();private cells=new Map<Entity,{x:number;z:number}>();private indexed=false;private maxRadius=0;private cellSize=8;private bucketPool:Set<Entity>[]=[];
  private unindex(id:Entity){const old=this.cells.get(id);if(!old)return;const row=this.buckets.get(old.x),b=row?.get(old.z);b?.delete(id);if(b&&!b.size){row!.delete(old.z);this.bucketPool.push(b);if(!row!.size)this.buckets.delete(old.x);}this.cells.delete(id);}
