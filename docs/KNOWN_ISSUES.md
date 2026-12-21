@@ -273,3 +273,6 @@ Pages 50640058345 configure-pagesで404。リポジトリ管理画面でGitHub A
 
 
 2026-12-21: 戦闘グリッド行Map再利用の実測未確認。防衛攻撃の全件走査自体は残る。Pages・ブラウザ未検証。
+
+
+2026-12-21: Combat.fireDefenseの全件走査は残る。mainのstepDefenseは定義を確認、実行経路の全確認未完了。砲台グリッドの実測未確認。
