@@ -96,8 +96,8 @@ export class World {
     const g=node.g+(dx&&dz?Math.SQRT2*size:size);
     const x=node.p.x+dx*size,z=node.p.z+dz*size;
     if(Math.abs(x)>this.limit-r||Math.abs(z)>this.limit-r)continue;
-    const k=numeric?Number(best)+dx*span+dz:x+','+z;if(blocked.has(k)||g>=(records.get(k)?.g??Infinity))continue;
-    const p={x,z};if(!records.has(k)&&!this.clear(p,r)){if(blocked.size<maxBlocked)blocked.add(k);continue;}if(!this.segment(node.p,p,r))continue;
+    const k=numeric?Number(best)+dx*span+dz:x+','+z;const record=records.get(k);if(g>=(record?.g??Infinity)||blocked.has(k))continue;
+    const p={x,z};if(!this.segment(node.p,p,r)){if(blocked.size<maxBlocked&&!record&&!this.clear(p,r))blocked.add(k);continue;}
     records.set(k,{p,g,parent:best});open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});
    }
   }return null;
