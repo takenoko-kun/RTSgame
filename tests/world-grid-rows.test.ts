@@ -1,0 +1,2 @@
+import {it,expect} from 'vitest';import {World} from '../src/core/world';
+it('detects blockers across sparse grid rows',()=>{const w=new World([],100);const a=w.spawn({x:-9,z:0},30,1),b=w.spawn({x:9,z:0},0,1);w.move(a,{x:20,z:0});w.step(1);expect(w.positions.get(a)!.x).toBeLessThan(9);w.remove(b);w.step(1);expect(w.positions.get(a)!.x).toBeGreaterThan(9);});
