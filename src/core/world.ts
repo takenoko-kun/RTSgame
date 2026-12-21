@@ -28,7 +28,7 @@ export class World {
  // Validate public-array mutations at each outer batch; only changed cells are updated.
  withObstacleGrid<T>(run:()=>T):T {
   if(this.obstacleGrid||this.obstacles.length<16)return run();
-  if(!this.obstacleValid){this.obstacleStorage.clear();this.obstacleSnapshot.clear();}
+  if(!this.obstacleValid){this.obstacleStorage.clear();this.obstacleSnapshot.clear();this.obstacleOrder=[];}
   const current=this.obstacleSeen;current.clear();
   let sameOrder=this.obstacleValid&&this.obstacleOrder.length===this.obstacles.length;
   if(sameOrder)for(let i=0;i<this.obstacles.length;i++)if(this.obstacleOrder[i]!==this.obstacles[i]){sameOrder=false;break;}
@@ -61,7 +61,7 @@ export class World {
  get nextEntityId(){return this.nextId;}
  remove(id:Entity){this.unindex(id);this.positions.delete(id);this.motions.delete(id);this.radii.delete(id);this.flying.delete(id);}
  clear(p:Position,r:number):boolean {
-  return Math.abs(p.x)<=this.limit-r&&Math.abs(p.z)<=this.limit-r&&!this.obstacles.some(o=>Math.abs(p.x-o.x)<o.halfX+r&&Math.abs(p.z-o.z)<o.halfZ+r);
+  if(Math.abs(p.x)>this.limit-r||Math.abs(p.z)>this.limit-r)return false;for(const o of this.obstaclesNear(p.x-r,p.x+r,p.z-r,p.z+r))if(Math.abs(p.x-o.x)<o.halfX+r&&Math.abs(p.z-o.z)<o.halfZ+r)return false;return true;
  }
  segment(a:Position,b:Position,r:number):boolean {
   if(Math.abs(a.x)>this.limit-r||Math.abs(a.z)>this.limit-r||Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r)return false;
