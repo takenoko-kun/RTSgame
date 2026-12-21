@@ -1,0 +1,2 @@
+import {bench,describe} from 'vitest';import {World} from '../src/core/world';
+for(const n of [100,1000,10000])describe('idle movement '+n,()=>{const w=new World([],10000);for(let i=0;i<n;i++)w.spawn({x:i%100*4,z:Math.floor(i/100)*4},4,.5);bench('idle tick',()=>w.step(1/30),{time:500,iterations:10});});

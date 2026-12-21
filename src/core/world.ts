@@ -76,6 +76,7 @@ export class World {
  }
  step(dt:number):void {
   if(!Number.isFinite(dt)||dt<=0)return;
+  let active=false;for(const m of this.motions.values())if(m.target){active=true;break;}if(!active)return;
   for(const id of this.cells.keys())if(!this.positions.has(id))this.unindex(id);this.maxRadius=0;for(const [id,p] of this.positions){this.index(id,p);this.maxRadius=Math.max(this.maxRadius,this.radii.get(id)??0);}this.indexed=true;
   try{for(const [id,m] of this.motions){if(!m.target)continue;const p=this.positions.get(id);if(!p)continue;let travel=m.speed*dt;
    while(m.path.length&&travel>0){const goal=m.path[0],d=dist(p,goal);if(d<1e-8){m.path.shift();continue;}

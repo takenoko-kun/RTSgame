@@ -1,0 +1,2 @@
+import {it,expect} from 'vitest';import {World} from '../src/core/world';
+it('reconciles externally moved idle blockers before movement resumes',()=>{const w=new World([],100);const a=w.spawn({x:-10,z:0},30,1),b=w.spawn({x:30,z:0},0,1);w.move(a,{x:-9,z:0});w.step(1);w.positions.get(b)!.x=0;w.step(1);w.move(a,{x:10,z:0});w.step(1);expect(w.positions.get(a)!.x).toBeLessThan(0);});
