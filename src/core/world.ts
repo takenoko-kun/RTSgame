@@ -7,21 +7,24 @@ const neighbors:readonly (readonly [number,number])[]=[[1,0],[-1,0],[0,1],[0,-1]
 const dist=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.z-b.z);
 export class World {
  private nextId=1;
+ private obstacleStorage=new Map<number,Map<number,Obstacle[]>>();private obstacleRows:Map<number,Obstacle[]>[]=[];private obstacleBuckets:Obstacle[][]=[];
+ invalidateObstacleGrid(){this.obstacleGrid=null;}
  private obstacleGrid:Map<number,Map<number,Obstacle[]>>|null=null;
  // Scoped index: callers must not mutate obstacles during the synchronous batch.
  withObstacleGrid<T>(run:()=>T):T {
   if(this.obstacleGrid||this.obstacles.length<16)return run();
-  const grid=new Map<number,Map<number,Obstacle[]>>();
+  const grid=this.obstacleStorage;for(const row of grid.values()){for(const bucket of row.values()){bucket.length=0;this.obstacleBuckets.push(bucket);}row.clear();this.obstacleRows.push(row);}grid.clear();
   for(const o of this.obstacles){
    const x0=Math.floor((o.x-o.halfX)/16),x1=Math.floor((o.x+o.halfX)/16),z0=Math.floor((o.z-o.halfZ)/16),z1=Math.floor((o.z+o.halfZ)/16);
    if(![x0,x1,z0,z1].every(Number.isSafeInteger)||x1<x0||z1<z0||(x1-x0+1)*(z1-z0+1)>4096)return run();
-   for(let x=x0;x<=x1;x++){let row=grid.get(x);if(!row){row=new Map();grid.set(x,row);}for(let z=z0;z<=z1;z++){let bucket=row.get(z);if(!bucket){bucket=[];row.set(z,bucket);}bucket.push(o);}}
+   for(let x=x0;x<=x1;x++){let row=grid.get(x);if(!row){row=this.obstacleRows.pop()??new Map();grid.set(x,row);}for(let z=z0;z<=z1;z++){let bucket=row.get(z);if(!bucket){bucket=this.obstacleBuckets.pop()??[];row.set(z,bucket);}bucket.push(o);}}
   }
-  this.obstacleGrid=grid;try{return run();}finally{this.obstacleGrid=null;}
+  if(this.obstacleRows.length>128)this.obstacleRows.length=128;if(this.obstacleBuckets.length>512)this.obstacleBuckets.length=512;this.obstacleGrid=grid;try{return run();}finally{this.obstacleGrid=null;}
  }
  private *obstaclesNear(minX:number,maxX:number,minZ:number,maxZ:number):Iterable<Obstacle>{
   const grid=this.obstacleGrid,x0=Math.floor(minX/16),x1=Math.floor(maxX/16),z0=Math.floor(minZ/16),z1=Math.floor(maxZ/16);
   if(!grid||![x0,x1,z0,z1].every(Number.isSafeInteger)||(x1-x0+1)*(z1-z0+1)>this.obstacles.length){yield* this.obstacles;return;}
+  if(x0===x1&&z0===z1){yield* grid.get(x0)?.get(z0)??[];return;}
   const seen=new Set<Obstacle>();for(let x=x0;x<=x1;x++){const row=grid.get(x);if(!row)continue;for(let z=z0;z<=z1;z++)for(const o of row.get(z)??[]){if(!seen.has(o)){seen.add(o);yield o;}}}
  }
  private buckets=new Map<number,Map<number,Set<Entity>>>();private cells=new Map<Entity,{x:number;z:number}>();private indexed=false;private maxRadius=0;private cellSize=8;private bucketPool:Set<Entity>[]=[];
