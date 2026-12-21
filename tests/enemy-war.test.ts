@@ -1,0 +1,2 @@
+import {it,expect} from 'vitest';import {EnemyCivilizations} from '../src/core/enemy-civilization';
+it('nearby living armed enemy bases consume resources in conflict',()=>{const e=new EnemyCivilizations(()=>undefined,id=>id!==3);e.register('a',{x:0,z:0});e.register('b',{x:20,z:0});e.register('c',{x:30,z:0});const a=e.bases.get('a')!,b=e.bases.get('b')!,c=e.bases.get('c')!;a.units.add(1);b.units.add(2);c.units.add(3);e.stepWars(29);expect(a.mineral).toBe(60);e.stepWars(1);expect(a.mineral).toBe(55);expect(b.mineral).toBe(55);expect(c.mineral).toBe(60);});
