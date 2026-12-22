@@ -11,7 +11,7 @@ with sync_playwright() as pw:
         response = route.fetch()
         body = response.text().replace('20261220', str(seed))
         route.fulfill(response=response,body=body+'''
-window.trial={spawnUnit,notifications,updateFog,warnIncursion,world,combat,economy,enemyCivilizations,raids,siege,construction,production,defense,facilities,save:()=>autosave.step(30),discoverResources,syncEnemyBases,
+window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notifications,updateFog,warnIncursion,world,combat,economy,enemyCivilizations,raids,siege,construction,production,defense,facilities,save:()=>autosave.step(30),discoverResources,syncEnemyBases,
  stop:()=>{speed=0;updateFog(1)}};
 ''')
     page.route('**/src/main.ts*',instrument)
@@ -31,6 +31,29 @@ window.trial={spawnUnit,notifications,updateFog,warnIncursion,world,combat,econo
       }
       Object.assign(p,home);syncEnemyBases();
     }""",[dx,dz])
+    if os.getenv('MODE')=='escort-ui':
+        guard=page.evaluate("""()=>{
+          const id=[...trial.combat.fighters].find(([,f])=>f.team===1&&f.damage>0)[0];
+          trial.selected.clear();trial.selected.add(id);return id;
+        }""")
+        page.get_by_label('戦闘姿勢',exact=True).select_option('escort')
+        page.get_by_text('戦闘姿勢を適用',exact=True).evaluate('(b)=>b.click()')
+        page.evaluate("""()=>{
+          const input=trial.targetFields.get('worker');
+          input.value='6';input.dispatchEvent(new Event('change'));
+        }""")
+        assert page.evaluate("id=>trial.combat.stances.get(id)==='escort'&&trial.automation.targets.worker===6",guard)
+        page.evaluate('trial.save()')
+        page.reload()
+        page.wait_for_function('[...document.querySelectorAll("button")].some(b=>b.textContent==="続きから" && !b.disabled)')
+        page.get_by_text("続きから",exact=True).evaluate('(button)=>button.click()')
+        page.wait_for_function('window.trial && !document.body.innerText.includes("はじめから")')
+        page.evaluate('trial.stop()')
+        assert page.evaluate("""id=>trial.combat.stances.get(id)==='escort'&&trial.targetFields.get('worker').value==='6'&&trial.automation.workerReserve===40""",guard)
+        assert not errors,errors
+        print('UI and IndexedDB escort restore OK')
+        browser.close()
+        sys.exit(0)
     if os.getenv("MODE")=="contact":
         # Controlled encounter, independent of the natural wave balance runs.
         print(page.evaluate("""()=>{
@@ -60,6 +83,10 @@ window.trial={spawnUnit,notifications,updateFog,warnIncursion,world,combat,econo
       if(mode.endsWith("-population")){r.friendlyCount=()=>f.population;mode=mode.slice(0,-11)}
       if(mode.endsWith("-old")){r.friendlyCount=()=>f.population;m.threats=undefined;mode=mode.slice(0,-4)}
       const dt=1/30,plan=[['turret',...(mode==='mine'?[6,-6]:[6,2])],['factory',-8,6],['generator',-8,14]];
+      const guarded=mode==="guarded",managed=guarded||mode==="managed";
+      const {automation,escort,meshes}=trial;
+      if(managed)mode="late";
+      let guardSeconds=0;const patrol=[];
       const late=mode==="late",mixed=mode==="mixed"||late;
       const heavyWaves=[],spawn=r.spawn;
       r.spawn=kind=>{
@@ -101,9 +128,24 @@ window.trial={spawnUnit,notifications,updateFog,warnIncursion,world,combat,econo
             }
           }
           const fac=f.completed.find(a=>a.kind==='factory');
+          if(managed&&fac)p.setRally(fac.id,{x:0,z:-5});
           if(mixed&&fac&&(!late||n>=930*30)){
             p.setRally(fac.id,{x:0,z:-5});
-            if(f.population<f.populationCap&&!p.queues.get(fac.id)?.length&&m.stock.mineral>=35)
+            if(managed){
+              automation.targets.worker=6;automation.targets.light=8;
+              if(guarded){
+                const lights=[...c.fighters.keys()].filter(id=>c.fighters.get(id).team===1&&meshes.get(id)?.userData.kind==='light');
+                const assigned=lights.filter(id=>c.stances.get(id)==='escort');
+                for(const id of lights){
+                  if(assigned.length>=2)break;
+                  if(!assigned.includes(id)){
+                    c.setStance(id,'escort');assigned.push(id);
+                  }
+                }
+                if(n%900===0)patrol.push([n/30,lights.length,assigned.map(id=>[id,...[w.positions.get(id).x,w.positions.get(id).z].map(Math.round),!!w.motions.get(id).target,escort.busy(id)])]);
+                if(assigned.some(id=>Math.hypot(w.positions.get(id).x,w.positions.get(id).z)>30))guardSeconds++;
+              }
+            }else if(f.population<f.populationCap&&!p.queues.get(fac.id)?.length&&m.stock.mineral>=35)
               queued=p.enqueue(fac.id,'light')||queued;
           }else if(fac&&!queued)queued=p.enqueue(fac.id,'light');
         }
@@ -119,7 +161,7 @@ window.trial={spawnUnit,notifications,updateFog,warnIncursion,world,combat,econo
           const armed=[...c.fighters.values()].filter(u=>u.team===1&&u.hp>0&&u.damage>0).length;
           waves.push([r.wave,m.jobs.size,armed,f.population,r.pending.length,s.headquarters.hp,r.pending.filter(k=>k==="heavy").length]);
         }
-        e.step(dt);b.step(dt);f.sync();const stock=m.stock.mineral;p.step(dt);spent+=stock-m.stock.mineral;
+        e.step(dt);b.step(dt);f.sync();const stock=m.stock.mineral;p.step(dt);if(managed){automation.step(dt);escort.step(dt)}spent+=stock-m.stock.mineral;
         if(exhausted===null&&m.deposits[0].remaining===0)exhausted=n/30;
         if((n%60===0&&time>=1204&&time<=1216)||(n%900===0&&time>=1260)){
           trace.push([time,...[...m.jobs].map(([id,j])=>{
@@ -133,17 +175,18 @@ window.trial={spawnUnit,notifications,updateFog,warnIncursion,world,combat,econo
         if(!s.headquarters.hp)break;
       }
       const mines=m.deposits.filter(v=>v.kind==='mineral'&&v.remaining&&m.canMine(v)).map(v=>[v.id,Math.round(v.position.x),Math.round(v.position.z),v.remaining]).sort((a,b)=>Math.hypot(a[1],a[2])-Math.hypot(b[1],b[2])).slice(0,3);
-      return {turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+      return {guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
     }"""
     mode=os.getenv('MODE','build')
-    assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","mixed","late","escape","bare-population","build-population","pair-population")
-    seconds=int(os.getenv('SECONDS_GAME','1500' if mode=="escape" else '1260' if mode in ('mixed','late') else '1020')) if mode!='loss' else 475
+    assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","mixed","late","escape","managed","guarded","bare-population","build-population","pair-population")
+    seconds=int(os.getenv('SECONDS_GAME','1500' if mode in ("escape","managed","guarded") else '1260' if mode in ('mixed','late') else '1020')) if mode!='loss' else 475
     result=page.evaluate(tick,[mode,seconds])
     print(seed,mode,result,flush=True)
     assert result["initial"]+result["mined"]-result["spent"]==result["balance"]
-    if mode=="late" and seconds==1500:
+    if mode in ("late","guarded","managed") and seconds==1500:
         assert result["external"]>0 and result["exhausted"] is not None
-        assert all(wave in result["heavyWaves"] for wave in (11,12))
+        if mode=="guarded": assert result["guardSeconds"]>0
+        if mode=="late": assert all(wave in result["heavyWaves"] for wave in (11,12))
         assert result["log"][-1][1]==12 and result["log"][-1][2]>0 and result["log"][-1][5]==0
     if mode in ("mixed","late") and seconds==1260:
         assert result["log"][-1][1]==10 and result["log"][-1][2]>0 and result["log"][-1][5]==0

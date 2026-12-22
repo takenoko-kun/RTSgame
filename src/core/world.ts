@@ -75,13 +75,18 @@ export class World {
    if(lo<=hi)return false;
   }return true;
  }
- route(start:Position,goal:Position,r:number):Position[]|null {if(this.segment(start,goal,r))return [{...goal}];return this.withObstacleGrid(()=>this.routeIndexed(start,goal,r));}
- private routeIndexed(start:Position,goal:Position,r:number):Position[]|null {
+ route(start:Position,goal:Position,r:number):Position[]|null {if(this.segment(start,goal,r))return [{...goal}];return this.withObstacleGrid(()=>{
+   const path=this.routeIndexed(start,goal,r);
+   if(path||!this.clear(start,r)||!this.clear(goal,r))return path;
+   // The regular 2 m grid can miss a traversable lane between buildings.
+   return this.routeIndexed(start,goal,r,.5)??this.routeIndexed(start,goal,r,-.5);
+  });}
+ private routeIndexed(start:Position,goal:Position,r:number,shift=0):Position[]|null {
   if(!this.clear(start,r)||!this.clear(goal,r))return null;
   const size=2,span=2*Math.ceil(this.limit/size)+5,offset=Math.ceil(this.limit/size)+2;
   const numeric=Number.isSafeInteger(span*span)&&span>0;
   const key=(p:Position):number|string=>numeric?(p.x/size+offset)*span+(p.z/size+offset):p.x+','+p.z;
-  const origin={x:Math.round(start.x/size)*size,z:Math.round(start.z/size)*size};
+  const origin={x:Math.round((start.x-shift)/size)*size+shift,z:Math.round((start.z-shift)/size)*size+shift};
   let sequence=0;const open=new MinHeap<{key:number|string,p:Position,g:number,f:number,seq:number}>((a,b)=>a.f-b.f||a.seq-b.seq);
   const records=new Map<number|string,{p:Position;g:number;parent?:number|string}>();
   const blocked=this.obstacleGrid?new Set<number|string>():null;
@@ -91,6 +96,7 @@ export class World {
    const k=key(p),g=dist(start,p);open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});records.set(k,{p,g});
   }
   while(open.size){
+   if(shift&&records.size>2048)return null;
    const node=open.pop()!;const best=node.key;if(node.g!==records.get(best)?.g)continue;
    if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:number|string|undefined=best;while(k!==undefined){const record:{p:Position;g:number;parent?:number|string}=records.get(k)!;path.push(record.p);k=record.parent;}return path.reverse();}
    for(const [dx,dz] of neighbors){
