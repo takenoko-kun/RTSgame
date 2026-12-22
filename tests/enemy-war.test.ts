@@ -37,3 +37,40 @@ it('resumes the war clock and resets it for legacy or invalid saves',()=>{
     expect(after.warSeconds).toBe(0);
   }
 });
+
+function front(){
+  const orders:number[]=[];
+  const e=new EnemyCivilizations(()=>undefined,()=>true,(_,target)=>orders.push(target));
+  e.register('a',{x:160,z:160});
+  e.register('b',{x:224,z:96});
+  const a=e.bases.get('a')!,b=e.bases.get('b')!;
+  a.headquarters=10;b.headquarters=20;a.units.add(1);
+  return {a,b,e,orders};
+}
+it('attacks across diagonal chunks and preserves occupied land through saves',()=>{
+  const {a,b,e,orders}=front();
+  e.stepWars(30);
+  expect(orders).toEqual([20]);
+  expect(e.conquer(20,e.factionId('a'))).toBe(0);
+  expect(a.mineral).toBe(120);
+  expect(b.mineral).toBe(0);
+  const restored=front().e;
+  for(const [key,value] of structuredClone(e.bases))restored.bases.set(key,value);
+  expect(restored.controls(restored.bases.get('b')!)).toBe(true);
+  expect(restored.conquer(10,1)).toBe(120);
+  expect(restored.controls(restored.bases.get('b')!)).toBe(false);
+});
+it('pays the intervening player once and leaves former enemy land claimable',()=>{
+  const {a,b,e}=front();
+  expect(e.conquer(20,1)).toBe(60);
+  expect(e.conquer(20,1)).toBe(0);
+  expect(a.mineral).toBe(60);
+  expect(e.controls(b)).toBe(false);
+});
+it('keeps legacy ruins neutral and grants no loot to raiders',()=>{
+  const {a,b,e}=front();
+  b.destroyed=true;
+  expect(e.controls(b)).toBe(false);
+  expect(e.conquer(10,2)).toBe(0);
+  expect(e.controls(a)).toBe(false);
+});
