@@ -135,3 +135,31 @@ it('switches a stalled distant miner without deducting any ore before pickup',()
  expect(deposits[2].remaining).toBe(25);
  expect(e.stock.mineral).toBe(100);
 });
+
+it('separates circling loaded miners and counts only actual deliveries',()=>{
+ const w=new World([],100),e=new Economy(w,[],{x:0,z:0});
+ const ids=[-1,1].map(z=>w.spawn({x:40,z},5,.5));
+ for(const id of ids){
+  e.register(id);
+  Object.assign(e.jobs.get(id)!,{phase:'return',cargo:10,kind:'mineral'});
+ }
+ // Small lateral movements keep the short immobility timer from firing.
+ for(let i=0;i<=30;i++){
+  for(const id of ids)w.positions.get(id)!.x=40+i%2*1.1;
+  e.step(1);
+ }
+ expect(w.motions.get(ids[0])!.target!.z).toBeLessThan(-5);
+ expect(w.motions.get(ids[1])!.target!.z).toBeGreaterThan(5);
+ expect(e.stock.mineral).toBe(100);
+ for(const id of ids)expect(e.jobs.get(id)!.cargo).toBe(10);
+ for(let i=0;i<400;i++){w.step(.05);e.step(.05);}
+ expect(e.stock.mineral).toBe(120);
+});
+it('checks the whole sidestep for terrain and traffic',()=>{
+ const w=new World([{x:0,z:-3,halfX:1,halfZ:1}]);
+ const id=w.spawn({x:0,z:0},5,.5);
+ w.spawn({x:0,z:3},5,.5);
+ expect(w.canStepTo(id,{x:0,z:-6})).toBe(false);
+ expect(w.canStepTo(id,{x:0,z:6})).toBe(false);
+ expect(w.canStepTo(id,{x:6,z:0})).toBe(true);
+});

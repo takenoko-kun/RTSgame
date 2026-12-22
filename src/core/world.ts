@@ -134,6 +134,7 @@ export class World {
      }
    }
  }
+ canStepTo(id:Entity,goal:Position){const p=this.positions.get(id);return !!p&&this.free(id,p,goal);}
  private free(id:Entity,a:Position,b:Position):boolean {
   const r=this.radii.get(id)!,flying=this.flying.has(id);if(flying?Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r:!this.segment(a,b,r))return false;
   const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz,invLen=len?1/len:0,minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z);

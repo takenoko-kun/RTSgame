@@ -86,8 +86,11 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         assert not errors,errors
         browser.close()
         sys.exit(0)
-    tick="""([mode,seconds,guardLimit,rebuild])=>{
+    tick="""([mode,seconds,guardLimit,rebuild,replay])=>{
       const {world:w,combat:c,economy:m,raids:r,siege:s,enemyCivilizations:e,construction:b,production:p,defense:d,facilities:f}=trial;
+      // Keep the old simulation until the start of the seed 77 delivery stall.
+      const detour=m.clearReturnLane;
+      if(replay)m.clearReturnLane=()=>{};
       if(mode==="escape"){m.resupply=()=>undefined;mode="late"}
       if(mode.endsWith("-population")){r.friendlyCount=()=>f.population;mode=mode.slice(0,-11)}
       if(mode.endsWith("-old")){r.friendlyCount=()=>f.population;m.threats=undefined;mode=mode.slice(0,-4)}
@@ -138,6 +141,7 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         damage(a,id,h,t);
       };
       for(let n=0;n<seconds*30;n++){
+        if(replay&&n===3060*30)m.clearReturnLane=detour;
         const before=m.stock.mineral;
         if((mode==='build'||mode==='mine')&&n%30===0){
           if(site&&!b.sites.has(site.id))site=null;
@@ -190,7 +194,7 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         if((n%60===0&&time>=1204&&time<=1216)||(n%900===0&&time>=1260)){
           trace.push([time,...[...m.jobs].map(([id,j])=>{
             const pos=w.positions.get(id),q=w.motions.get(id).target;
-            return [id,j.deposit,Math.round(pos.x),Math.round(pos.z),q&&Math.round(q.x),q&&Math.round(q.z)];
+            return [id,j.deposit,Math.round(pos.x),Math.round(pos.z),q&&Math.round(q.x),q&&Math.round(q.z),j.cargo,j.phase];
           })]);
         }
         d.step(dt);c.step(dt);s.step(dt);shots ||= d.angles.size>0;
@@ -208,11 +212,20 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
     rebuild=os.getenv("REBUILD","1")=="1"
     guardLimit=int(os.getenv("GUARD_LIMIT","2"))
     assert guardLimit in (1,2)
-    result=page.evaluate(tick,[mode,seconds,guardLimit,rebuild])
+    replay=os.getenv("REPLAY_JAM")=="1"
+    if replay: assert mode=="guarded" and seed==77 and guardLimit==1 and rebuild and seconds>=3660
+    result=page.evaluate(tick,[mode,seconds,guardLimit,rebuild,replay])
     print(seed,mode,result,flush=True)
     assert result["initial"]+result["mined"]-result["spent"]==result["balance"]
     for _,income,cost,stock,_,_ in result["ledger"]:
         assert result["initial"]+income-cost==stock and stock>=0
+    if replay:
+        assert result["ledger"][50][1:4]==[1139,1190,49]
+        assert result["ledger"][60][1]-result["ledger"][50][1]>20
+    if mode=="guarded" and seconds==4260 and rebuild and (seed,dx,dz) in [(77,2,1),(20261220,0,0),(20261222,-2,1)]:
+        end=result["log"][-1]
+        assert end[:2]==[4260,35] and end[2]>0 and end[5]==0
+        assert result["workers"]>0 and len(result["ledger"])==71
     if mode=="guarded" and seconds==3660 and rebuild and (seed,dx,dz) in [(77,2,1),(20261220,0,0),(20261222,-2,1)]:
         end=result["log"][-1]
         assert end[:2]==[3660,30] and end[2]>0 and end[5]==0

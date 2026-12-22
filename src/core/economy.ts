@@ -19,6 +19,27 @@ export class Economy {
  manual(id:Entity){const j=this.jobs.get(id);if(j){this.fleeing.delete(j);j.auto=false;j.phase='idle';j.deposit=null;j.timer=0;}}
  assign(id:Entity,deposit:number){const j=this.jobs.get(id);if(!j||!this.deposits.some(d=>d.id===deposit&&this.canMine(d)))return;this.fleeing.delete(j);j.auto=true;j.deposit=deposit;j.phase='idle';j.timer=0;}
  private progress=new WeakMap<Job,{x:number;z:number;elapsed:number;attempt:number}>();
+ private returns=new WeakMap<Job,{best:number,elapsed:number}>();
+ private clearReturnLane(id:Entity,j:Job,pos:Position,dock:Position,dt:number){
+  const gap=distance(pos,dock),trip=this.returns.get(j);
+  if(gap<=30){this.returns.delete(j);return;}
+  if(!trip||gap<trip.best-2){this.returns.set(j,{best:gap,elapsed:0});return;}
+  if((trip.elapsed+=dt)<30)return;
+  trip.elapsed=0;
+  // Sideways movement around another loaded worker can mask a jam.
+  for(const [other,job] of this.jobs){
+   const p=this.world.positions.get(other);
+   if(id===other||!p||!job.auto||job.phase!=='return'||!job.cargo||job.kind!=='mineral'||distance(pos,p)>6)continue;
+   const away=Math.atan2(pos.z-p.z,pos.x-p.x);
+   for(const turn of [0,.5,-.5,1,-1,1.5,-1.5,2,-2]){
+    const goal={x:pos.x+6*Math.cos(away+turn),z:pos.z+6*Math.sin(away+turn)};
+    if(!this.world.canStepTo(id,goal)||this.inDanger(goal,0))continue;
+    this.progress.delete(j);
+    this.world.move(id,goal);
+    return;
+   }
+  }
+ }
  private approach(id:Entity,p:Position,range:number,dt:number):boolean{
   const pos=this.world.positions.get(id)!;const job=this.jobs.get(id)!;
   if(distance(pos,p)<=range){this.progress.delete(job);return true;}
@@ -192,7 +213,10 @@ export class Economy {
     const motion=this.world.motions.get(id)!;
     motion.target=null;motion.path=[];
    }
-   if(j.cargo>0&&j.phase!=='gather'){j.phase='return';if(this.approach(id,this.nearestDock(pos),3.5,dt)){this.stock[j.kind]+=j.cargo;this.onDelivery(id,j.cargo);j.cargo=0;j.phase='idle';const m=this.world.motions.get(id)!;m.target=null;m.path=[];
+   if(j.cargo>0&&j.phase!=='gather'){j.phase='return';
+    const dock=this.nearestDock(pos);
+    if(j.kind==='mineral')this.clearReturnLane(id,j,pos,dock,dt);
+    if(this.approach(id,dock,3.5,dt)){this.returns.delete(j);this.stock[j.kind]+=j.cargo;this.onDelivery(id,j.cargo);j.cargo=0;j.phase='idle';const m=this.world.motions.get(id)!;m.target=null;m.path=[];
     if(j.kind==='energy'&&j.auto)this.resupply(id,pos,j);}continue;}
    let d=this.deposits.find(d=>d.id===j.deposit&&(d.renewable||d.remaining>0));
    const stale=!d&&j.deposit!==null&&this.world.motions.get(id)?.target&&
