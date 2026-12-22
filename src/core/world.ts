@@ -107,6 +107,25 @@ export class World {
   const m=this.motions.get(id),p=this.positions.get(id);if(!m||!p||!Number.isFinite(target.x)||!Number.isFinite(target.z))return;
   const r=this.radii.get(id)!;const path=this.flying.has(id)?(Math.abs(target.x)<=this.limit-r&&Math.abs(target.z)<=this.limit-r?[{...target}]:null):this.route(p,target,r);m.path=path??[];m.target=path?{...target}:null;
  }
+ // Called only on blocked steps, so normal movement keeps its fast path.
+ expeditionOrder?:(id:Entity)=>boolean;
+ private slide(id:Entity,p:Position,q:Position,goal:Position,dx:number,dz:number,step:number){
+   const radius=this.radii.get(id)!;
+   const side=Math.min(step,.2);
+   const expedition=this.expeditionOrder?.(id);
+   // Try a glancing step before sidestepping. Back out of a tight group if needed.
+   for(let i=0;i<(expedition?3:1);i++){
+     const forward=expedition?(1-i)*Math.SQRT1_2:0;
+     const across=forward===0?1:Math.SQRT1_2;
+     for(let sign=1;sign>=-1;sign-=2){
+       q.x=p.x+(dx*forward-dz*across*sign)*side;
+       q.z=p.z+(dz*forward+dx*across*sign)*side;
+       if(!this.free(id,p,q)||(!this.flying.has(id)&&!this.segment(q,goal,radius)))continue;
+       p.x=q.x;p.z=q.z;this.index(id,p);
+       return;
+     }
+   }
+ }
  private free(id:Entity,a:Position,b:Position):boolean {
   const r=this.radii.get(id)!,flying=this.flying.has(id);if(flying?Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r:!this.segment(a,b,r))return false;
   const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz,invLen=len?1/len:0,minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z);
@@ -123,7 +142,7 @@ export class World {
     const step=Math.min(travel,d),inv=1/d,dx=(goal.x-p.x)*inv,dz=(goal.z-p.z)*inv;
     next.x=p.x+dx*step;next.z=p.z+dz*step;
     if(this.free(id,p,next)){p.x=next.x;p.z=next.z;this.index(id,p);travel-=step;if(step>=d-1e-8)m.path.shift();}
-    else {const r=this.radii.get(id)!;const side=Math.min(step,.2);for(let sign=1;sign>=-1;sign-=2){q.x=p.x-dz*side*sign;q.z=p.z+dx*side*sign;if(this.free(id,p,q)&&(this.flying.has(id)||this.segment(q,goal,r))){p.x=q.x;p.z=q.z;this.index(id,p);break;}}break;}
+    else {this.slide(id,p,q,goal,dx,dz,step);break;}
    }
    if(!m.path.length)m.target=null;
   }};if(groundActive)this.withObstacleGrid(advance);else advance();}finally{this.indexed=false;if(this.bucketPool.length>this.positions.size+128)this.bucketPool.length=this.positions.size+128;if(this.unitRowPool.length>128)this.unitRowPool.length=128;}

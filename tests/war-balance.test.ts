@@ -242,3 +242,73 @@ it('records a conquest and simultaneous liberation even when occupied count stay
  expect(e.controls(e.bases.get('invader')!)).toBe(false);
  expect(e.controls(e.bases.get('holder')!)).toBe(false);
 });
+
+it('extends the search only after twelve quiet minutes and keeps a hard cap',()=>{
+ const sent:number[]=[];
+ const e=new EnemyCivilizations(()=>undefined,()=>true,(_,target)=>sent.push(target));
+ e.register('a',{x:0,z:0});e.register('b',{x:449,z:0});
+ const a=e.bases.get('a')!,b=e.bases.get('b')!;
+ a.headquarters=10;b.headquarters=20;a.units=new Set([1,2,3,4]);
+ e.stepWars(720);
+ expect(sent).toEqual([]);
+ b.position.x=448;
+ a.isolatedCycles=0;
+ for(let i=0;i<23;i++)e.stepWars(30);
+ expect(sent).toEqual([]);
+ const saved=structuredClone(a);
+ e.bases.set('a',saved);
+ e.stepWars(30);
+ expect(sent).toEqual([20,20]);
+ expect(saved.isolatedCycles).toBe(0);
+});
+
+it('lets a marching unit pass a stationary blocker without crossing its collision radius',()=>{
+ const w=new World([],300),c=new Combat(w);
+ const id=w.spawn({x:0,z:0},4,1),block=w.spawn({x:5,z:0},0,1),hq=w.spawn({x:40,z:0},0,2);
+ const stats={team:3,maxHp:100,damage:10,range:10,cooldown:1,projectileSpeed:15};
+ c.register(id,stats);
+ c.register(hq,{...stats,team:4,armor:'structure',damage:0});
+ c.attack(id,hq);
+ for(let i=0;i<330;i++){
+   c.chaseEnemies(1/30);w.step(1/30);
+   const p=w.positions.get(id)!,q=w.positions.get(block)!;
+   expect(Math.hypot(p.x-q.x,p.z-q.z)).toBeGreaterThanOrEqual(2-1e-7);
+ }
+ expect(w.positions.get(id)!.x).toBeGreaterThan(28);
+ expect(c.orders.get(id)).toBe(hq);
+ c.clearOrder(id);
+ expect(w.expeditionOrder?.(id)).toBe(false);
+});
+
+it('preserves terrain collision and avoids steering when a player is marching',()=>{
+ const w=new World([{x:6,z:0,halfX:1,halfZ:4}],100);
+ const c=new Combat(w);
+ const id=w.spawn({x:0,z:0},4,1),hq=w.spawn({x:20,z:0},0,1);
+ const stats={team:1,maxHp:100,damage:10,range:5,cooldown:1,projectileSpeed:15};
+ c.register(id,stats);c.register(hq,{...stats,team:3,armor:'structure',damage:0});
+ c.attack(id,hq);
+ expect(w.expeditionOrder?.(id)).toBe(false);
+ c.fighters.get(id)!.team=4;
+ expect(w.expeditionOrder?.(id)).toBe(true);
+ for(let i=0;i<210;i++){
+   const before={...w.positions.get(id)!};
+   c.chaseEnemies(1/30);w.step(1/30);
+   expect(w.segment(before,w.positions.get(id)!,1)).toBe(true);
+ }
+});
+
+it('uses a temporary bypass after repeated low progress and resumes the original assault',()=>{
+ const {w,c,a,hq}=column(60);
+ const f=c.fighters.get(a)!;
+ for(let i=0;i<3;i++)c.chaseEnemies(.5);
+ expect(f.approach?.via).toBeUndefined();
+ c.chaseEnemies(.5);
+ const via=f.approach!.via!;
+ expect(Math.hypot(via.x,via.z)).toBeCloseTo(7);
+ expect(w.motions.get(a)!.target).toEqual(via);
+ w.positions.set(a,{...via});
+ c.chaseEnemies(.5);
+ expect(f.approach?.via).toBeUndefined();
+ expect(c.orders.get(a)).toBe(hq);
+ expect(w.motions.get(a)!.target!.x).toBeGreaterThan(50);
+});

@@ -47,9 +47,14 @@ export class Combat {
        route.via={x:target.x+(dx*24-dz*side)/d,z:target.z+(dz*24+dx*side)/d};
      }
    }
-   if(!route.via)return false;
+   if(!route.via&&route.stuck>=4){
+     const angle=Math.atan2(p.z-target.z,p.x-target.x)+(id%2?1:-1)*1.8;
+     route.via={x:p.x+7*Math.cos(angle),z:p.z+7*Math.sin(angle)};
+     route.stuck=0;
+   }
    if(Math.hypot(route.last.x-p.x,route.last.z-p.z)<.5)route.stuck++;
    else {route.last={...p};route.stuck=0;}
+   if(!route.via)return false;
    const via=route.via;
    if(route.stuck<5&&Math.hypot(p.x-via.x,p.z-via.z)>3){
      const m=this.world.motions.get(id)!;
@@ -60,6 +65,7 @@ export class Combat {
    }
    // Keep the completed order ID so the next AI tick cannot restart the detour.
    route.via=undefined;
+   route.stuck=0;
    return false;
  }
  chaseEnemies(dt:number){this.aiTime+=dt;if(this.aiTime<.5)return;this.aiTime=0;for(const [id,f] of this.fighters){if(!f.damage)continue;if(this.manualMoves.has(id)){if(this.world.motions.get(id)?.target)continue;this.manualMoves.delete(id);const pos=this.world.positions.get(id);if(pos)this.homes.set(id,{...pos});}const stance=this.stances.get(id)??(f.team===2?'aggressive':'hold');const order=this.orders.get(id);if(order===undefined&&(stance==='hold'||stance==='passive'))continue;const p=this.world.positions.get(id);if(!p)continue;const home=this.homes.get(id);let best=order===undefined?576:Infinity,target:Position|undefined;for(const [other,g] of this.candidates(p,24,order)){if(g.team===f.team||(order!==undefined&&other!==order))continue;const q=this.world.positions.get(other);if(!q)continue;if(order===undefined&&stance==='defensive'&&home&&(q.x-home.x)**2+(q.z-home.z)**2>324)continue;const dx=q.x-p.x,dz=q.z-p.z,d=dx*dx+dz*dz;if(d<best&&this.canHit(f,other)){best=d;target=q;}}if(!target){this.orders.delete(id);if(stance==='defensive'&&home&&(p.x-home.x)**2+(p.z-home.z)**2>1)this.world.move(id,home);continue;}const m=this.world.motions.get(id)!;if(best<=f.range*f.range&&(f.artillery||this.world.flying.has(id)||this.world.segment(p,target,0))){m.target=null;m.path=[];continue;}if(order!==undefined&&f.team>=3){
@@ -67,7 +73,14 @@ export class Combat {
    if(hq&&hq.team>=3&&hq.armor==='structure'&&this.flank(id,f,order,p,target))continue;
  }
  const a=Math.atan2(p.z-target.z,p.x-target.x);for(let i=0;i<8;i++){const angle=a+i*Math.PI/4;const goal={x:target.x+Math.cos(angle)*f.range*.75,z:target.z+Math.sin(angle)*f.range*.75};if(m.target&&m.path.length&&m.target.x===goal.x&&m.target.z===goal.z&&m.speed>0&&this.reusablePath(id,p,m.path))break;this.world.move(id,goal);if(m.target)break;}}}
- constructor(readonly world:World,readonly onDeath:(id:Entity)=>void=()=>{}){}
+ constructor(readonly world:World,readonly onDeath:(id:Entity)=>void=()=>{}){
+   world.expeditionOrder=id=>{
+     const order=this.orders.get(id);
+     if(order===undefined)return false;
+     const unit=this.fighters.get(id),hq=this.fighters.get(order);
+     return !!unit&&unit.team>=3&&!!hq&&hq.team>=3&&hq.armor==='structure';
+   };
+ }
  register(id:Entity,stats:Omit<Fighter,'remaining'|'hp'>){if(!this.world.positions.has(id)||![stats.maxHp,stats.damage,stats.range,stats.cooldown,stats.projectileSpeed].every(Number.isFinite)||stats.maxHp<=0||stats.damage<0||stats.range<0||stats.cooldown<=0||stats.projectileSpeed<=0)throw Error('Invalid fighter');this.fighters.set(id,{...stats,hp:stats.maxHp,remaining:0});}
  damageUnit(source:Entity,target:Entity,amount:number,team?:number){const f=this.fighters.get(target);if(!f||!Number.isFinite(amount)||amount<=0)return;let absorbed=0;if(f.shield){absorbed=Math.min(f.shield.value,amount);f.shield.value-=absorbed;f.shield.delay=5;}const damage=Math.min(f.hp,amount-absorbed);f.hp-=damage;this.onDamage(source,target,damage+absorbed,team??this.fighters.get(source)?.team);if(f.hp===0){this.fighters.delete(target);this.aim.delete(target);this.manualMoves.delete(target);this.stances.delete(target);this.homes.delete(target);this.orders.delete(target);for(const [a,b] of this.orders)if(b===target)this.orders.delete(a);this.world.remove(target);this.onDeath(target);}}
  step(dt:number){if(!Number.isFinite(dt)||dt<=0)return;

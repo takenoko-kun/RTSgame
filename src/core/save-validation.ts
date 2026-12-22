@@ -22,7 +22,7 @@ export function validSnapshot(value:unknown):boolean{
  for(const [key,b] of p.enemyBases){
    if(typeof key!=='string'||!b||b.key!==key||typeof b.destroyed!=='boolean'||
       !finite(b.position?.x)||!finite(b.position?.z)||!(b.units instanceof Set))return false;
-   if(b.isolatedCycles!==undefined&&(!Number.isInteger(b.isolatedCycles)||b.isolatedCycles<0||b.isolatedCycles>18))return false;
+   if(b.isolatedCycles!==undefined&&(!Number.isInteger(b.isolatedCycles)||b.isolatedCycles<0||b.isolatedCycles>24))return false;
    if(b.civilization!==undefined&&!isCivilization(b.civilization))return false;
    for(const field of ['mineral','workers','factories','research','production']){
      if(!finite(b[field])||b[field]<0)return false;
