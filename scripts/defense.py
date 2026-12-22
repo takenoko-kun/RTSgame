@@ -44,6 +44,13 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         }""")
         assert page.evaluate("id=>trial.combat.stances.get(id)==='escort'&&trial.automation.targets.worker===6",guard)
         page.get_by_label('破壊された砲台を自動再建',exact=False).evaluate('(b)=>b.click()')
+        page.evaluate('''()=>{
+          const b=trial.construction;
+          const site=b.reserve('turret',{x:6,z:2});
+          site.complete=true;
+          b.damage(site.id,site.hp);
+          trial.economy.stock.mineral=35;
+        }''')
         page.evaluate('trial.save()')
         page.reload()
         page.wait_for_function('[...document.querySelectorAll("button")].some(b=>b.textContent==="続きから" && !b.disabled)')
@@ -52,7 +59,8 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         page.evaluate('trial.stop()')
         assert page.evaluate("""id=>trial.combat.stances.get(id)==='escort'&&trial.targetFields.get('worker').value==='6'&&trial.automation.workerReserve===40&&trial.automation.rebuild.enabled""",guard)
         assert not errors,errors
-        print('UI and IndexedDB escort restore OK')
+        page.get_by_text('砲台再建待ち　鉱物 35 / 45（再建優先）',exact=True).wait_for(state='attached',timeout=10000)
+        print('UI and IndexedDB escort and pending turret restore OK')
         browser.close()
         sys.exit(0)
     if os.getenv("MODE")=="contact":
@@ -105,6 +113,16 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
       m.onDelivery=(id,amount)=>{
         if(m.jobs.get(id).kind==='mineral'){mined+=amount;if(sources.get(id)!==1)external+=amount;sources.delete(id);if(exhausted!==null)after+=amount}
         delivery(id,amount);
+      };
+      const waits=[],reconstruction=automation.rebuild,rebuildStep=reconstruction.step.bind(reconstruction);
+      reconstruction.step=()=>{
+        rebuildStep();
+        for(const q of reconstruction.pending){
+          const reason=m.stock.mineral<45?'funds':m.inDanger(q,6)?'danger':!b.valid('turret',q)?'blocked':'crew';
+          const last=waits.at(-1);
+          if(last&&last[1]===q.x&&last[2]===q.z&&last[3]===reason&&last[0]+last[4]===time)last[4]++;
+          else waits.push([time,q.x,q.z,reason,1,m.stock.mineral]);
+        }
       };
       const rebuilt=[],reserveSite=b.reserve.bind(b);
       b.reserve=(kind,...args)=>{const site=reserveSite(kind,...args);if(site&&kind==="turret")rebuilt.push([time,site.id,site.position]);return site};
@@ -182,7 +200,7 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         if(!s.headquarters.hp)break;
       }
       const mines=m.deposits.filter(v=>v.kind==='mineral'&&v.remaining&&m.canMine(v)).map(v=>[v.id,Math.round(v.position.x),Math.round(v.position.z),v.remaining]).sort((a,b)=>Math.hypot(a[1],a[2])-Math.hypot(b[1],b[2])).slice(0,3);
-      return {rebuilt,destroyed,ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+      return {waits,rebuilt,destroyed,ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
     }"""
     mode=os.getenv('MODE','build')
     assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","mixed","late","escape","managed","guarded","bare-population","build-population","pair-population")
@@ -195,6 +213,14 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
     assert result["initial"]+result["mined"]-result["spent"]==result["balance"]
     for _,income,cost,stock,_,_ in result["ledger"]:
         assert result["initial"]+income-cost==stock and stock>=0
+    if mode=="guarded" and seconds==3660 and rebuild and (seed,dx,dz) in [(77,2,1),(20261220,0,0),(20261222,-2,1)]:
+        end=result["log"][-1]
+        assert end[:2]==[3660,30] and end[2]>0 and end[5]==0
+        assert result["workers"]>0 and len(result["ledger"])==61
+        if seed==20261222 and guardLimit==2:
+            loss=next(t for t,k,pos,_ in result["destroyed"] if k=="turret" and pos=={"x":6,"z":2})
+            start=next(t for t,_,pos in result["rebuilt"] if t>loss and pos=={"x":6,"z":2})
+            assert start-loss<=60, (loss,start,result["waits"])
     if mode in ("late","guarded","managed") and seconds==1500:
         assert result["external"]>0 and result["exhausted"] is not None
         if mode=="guarded": assert result["guardSeconds"]>0

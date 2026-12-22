@@ -20,6 +20,14 @@ export class Reconstruction {
   this.active=new Set(Array.isArray(state?.active)?state.active.filter(id=>this.b.sites.get(id)?.kind==='turret'):[]);
  }
  get reserve(){return this.enabled&&this.pending.length?buildings.turret.cost:0;}
+ get workerFloor(){
+  if(!this.reserve)return 0;
+  let miners=0;
+  for(const [id,job] of this.b.economy.jobs){
+   if(job.auto&&this.b.world.positions.has(id)&&++miners>=3)return this.reserve;
+  }
+  return 0;
+ }
  step(){
   const b=this.b,e=b.economy,w=b.world;
   if(!this.enabled){this.pending=[];this.active.clear();return;}

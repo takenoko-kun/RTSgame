@@ -48,3 +48,43 @@ it('holds automatic workers inside a threatened factory without charging again',
  e.threats=undefined;p.step(1);expect(p.queues.get(factory.id)).toHaveLength(0);
  expect(e.stock.mineral).toBe(20);
 });
+
+it('protects one rebuild from worker orders while three automatic miners remain',()=>{
+ const {w,b,e,a,p,site}=setup();
+ e.stock.mineral=95;
+ const factory=b.reserve('factory',{x:8,z:6})!;factory.complete=true;
+ const extra=[5,7].map(x=>w.spawn({x,z:-3},5,.5));
+ for(const key of extra)e.register(key);
+ a.targets.worker=6;
+ b.damage(site.id,300);a.step(1);
+ expect(e.stock.mineral).toBe(35);
+ expect(p.queues.size).toBe(0);
+ e.stock.mineral+=10;a.step(1);
+ expect([...b.sites.values()].filter(s=>s.kind==='turret')).toHaveLength(1);
+ expect(e.stock.mineral).toBe(0);
+});
+it('does not starve a short-handed crew while reconstruction waits',()=>{
+ const {w,b,e,a,p,site}=setup();
+ e.stock.mineral=95;
+ const factory=b.reserve('factory',{x:8,z:6})!;factory.complete=true;
+ const manual=w.spawn({x:7,z:-3},5,.5);
+ e.register(manual);e.manual(manual);
+ e.register(w.spawn({x:6,z:-3},5,.5));
+ a.targets.worker=6;b.damage(site.id,300);a.step(1);
+ expect(p.queues.get(factory.id)?.[0].kind).toBe('worker');
+ expect(e.stock.mineral).toBe(15);
+});
+it('allows surplus ore to fund workers even while the old footprint is occupied',()=>{
+ const {w,b,e,a,p,site}=setup();
+ e.stock.mineral=125;
+ const factory=b.reserve('factory',{x:8,z:6})!;factory.complete=true;
+ b.damage(site.id,300);
+ e.register(w.spawn({x:0,z:0},5,.5));e.register(w.spawn({x:-5,z:0},5,.5));
+ a.targets.worker=6;a.step(1);
+ expect(p.queues.get(factory.id)).toHaveLength(1);
+ expect(e.stock.mineral).toBe(45);
+ expect(a.rebuild.workerFloor).toBe(45);
+ a.rebuild.enabled=false;a.step(1);
+ expect(a.rebuild.workerFloor).toBe(0);
+ expect(e.stock.mineral).toBe(25);
+});
