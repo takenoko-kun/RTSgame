@@ -312,3 +312,96 @@ it('uses a temporary bypass after repeated low progress and resumes the original
  expect(c.orders.get(a)).toBe(hq);
  expect(w.motions.get(a)!.target!.x).toBeGreaterThan(50);
 });
+
+function frontier(distance=704,edge=448){
+ const sent:number[][]=[];
+ const e=new EnemyCivilizations(()=>undefined,id=>id!==99,(id,target)=>sent.push([id,target]));
+ for(const [key,x,hq] of [['west',0,10],['east',distance,20],['border',edge,30]] as const){
+   e.register(key,{x,z:0});
+   e.bases.get(key)!.headquarters=hq;
+ }
+ const west=e.bases.get('west')!,east=e.bases.get('east')!;
+ west.units=new Set([1,2,3,4]);
+ east.units=new Set([5,6,7,8]);
+ e.conquer(30,e.factionId('east'));
+ return {e,west,east,sent};
+}
+
+it('finds an isolated opponent across an occupied border after the full waiting period',()=>{
+ const {e,sent}=frontier();
+ for(let i=0;i<23;i++)e.stepWars(30);
+ expect(sent).toEqual([]);
+ const saved=structuredClone(e.bases);
+ for(const [k,v] of saved)e.bases.set(k,v);
+ e.stepWars(30);
+ expect(sent).toEqual([[1,20],[2,20],[5,10],[6,10]]);
+ e.stepWars(30);
+ expect(sent).toHaveLength(4);
+});
+
+it('rejects excessive distances, neutral ruins and dead frontier owners',()=>{
+ for(const [distance,edge] of [[705,448],[704,449]]){
+   const {e,sent}=frontier(distance,edge);
+   e.stepWars(900);
+   expect(sent).toEqual([]);
+ }
+ const {e,east,sent}=frontier();
+ delete e.bases.get('border')!.occupiedBy;
+ e.stepWars(900);
+ expect(sent).toEqual([]);
+ e.bases.get('border')!.occupiedBy=east.key;
+ east.headquarters=99;
+ e.stepWars(30);
+ expect(sent).toEqual([]);
+});
+
+it('keeps nearby targets ahead of remote border contacts',()=>{
+ const {e,west,sent}=frontier();
+ e.register('near',{x:80,z:0});
+ e.bases.get('near')!.headquarters=40;
+ west.isolatedCycles=24;
+ e.stepWars(30);
+ expect(sent).toEqual([[1,40],[2,40]]);
+});
+
+it('uses the closer occupied frontier after isolation and keeps a home reserve',()=>{
+ const {e,west,sent}=frontier(668,320);
+ e.register('third',{x:-448,z:0});
+ e.bases.get('third')!.headquarters=40;
+ west.units=new Set([1,2,3,4,9,11,99]);
+ west.isolatedCycles=23;
+ e.stepWars(30);
+ expect(sent).toEqual([[1,20],[2,20],[3,20],[4,20],[9,20]]);
+ expect(west.isolatedCycles).toBe(0);
+});
+
+it('does not extend contact through liberated territory',()=>{
+ const {e,west,sent}=frontier(668,320);
+ e.conquer(20,1);
+ e.register('fresh',{x:600,z:0});
+ e.bases.get('fresh')!.headquarters=42;
+ west.isolatedCycles=23;
+ e.stepWars(30);
+ expect(sent).toEqual([]);
+});
+
+it('keeps two reserves for normal expeditions even after twelve minutes',()=>{
+ const {e,west,sent}=frontier(448,300);
+ west.units=new Set([1,2,3,4,9,11]);
+ west.isolatedCycles=23;
+ e.stepWars(30);
+ expect(sent).toEqual([[1,20],[2,20],[3,20],[4,20]]);
+});
+
+it('opens the frontier only when three or fewer living HQs remain',()=>{
+ const {e,sent}=frontier(668,320);
+ e.register('north',{x:0,z:900});
+ e.register('south',{x:0,z:-900});
+ e.bases.get('north')!.headquarters=40;
+ e.bases.get('south')!.headquarters=50;
+ e.stepWars(720);
+ expect(sent).toEqual([]);
+ e.conquer(40,1);
+ e.stepWars(30);
+ expect(sent).toEqual([[1,20],[2,20],[5,10],[6,10]]);
+});

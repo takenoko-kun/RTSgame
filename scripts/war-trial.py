@@ -31,11 +31,13 @@ window.trial={world,combat,economy,enemyCivilizations,discoverResources,syncEnem
  m.setPriority('mineral',3);m.setPriority('energy',0);m.setPriority('rare',0);
  const bases=[...e.bases.values()],orders=new Map(),waves=new Set(),won=new Set(),falls=[],samples=[];
  let n=0,structures=0,terrain=0,units=0,attempts=0,slow=0;
+ const sorties=[];
  const attack=e.attack,fall=e.onFall,free=w.free,seen=new Map();
  e.attack=(id,target)=>{
    const team=c.fighters.get(id).team,a=bases[team-3].position,b=w.positions.get(target);
    if(Math.hypot(a.x-b.x,a.z-b.z)>91){
-     const key=[n,team,target].join(':');waves.add(key);orders.set(id,{key,target});
+     const key=[n,team,target].join(':');if(!waves.has(key))sorties.push([n/30,bases[team-3].key,bases.find(x=>x.headquarters===target).key]);
+     waves.add(key);orders.set(id,{key,target});
    }
    attack(id,target);
  };
@@ -77,9 +79,13 @@ window.trial={world,combat,economy,enemyCivilizations,discoverResources,syncEnem
      if(u.last&&Math.hypot(p.x-t.x,p.z-t.z)>10&&Math.hypot(p.x-u.last.x,p.z-u.last.z)<1)slow++;
      u.last={...p};
    }
-   if([54000,73980,108000].includes(n))samples.push({sec:n/30,alive:bases.filter(b=>!b.destroyed).length,
+   if([54000,71640,73980,90000,108000].includes(n))samples.push({sec:n/30,forces:bases.filter(b=>!b.destroyed).map(b=>({
+       key:b.key,hp:c.fighters.get(b.headquarters)?.hp,stock:b.mineral,quiet:b.isolatedCycles,
+       army:[...b.units].filter(id=>c.fighters.has(id)).length,
+       guards:[...b.units].filter(id=>{const p=w.positions.get(id);return p&&Math.hypot(p.x-b.position.x,p.z-b.position.z)<30}).length
+     })),alive:bases.filter(b=>!b.destroyed).length,
      occupied:bases.filter(b=>b.destroyed&&e.controls(b)).length,waves:waves.size,won:won.size,terrain,units,structures,attempts,slow});
  }
- return {samples,falls};
+ return {samples,falls,sorties};
 }""",[dx,dz])
     print(json.dumps(result))

@@ -110,6 +110,7 @@ export class EnemyCivilizations {
    this.harvest(cycles);
    const bases=[...this.bases.values()].filter(b=>!b.destroyed&&(b.headquarters===undefined||this.alive(b.headquarters)));
    if(this.attack){
+     const endgame=bases.filter(b=>b.headquarters!==undefined).length<=3;
      for(const a of bases){
        if(a.headquarters===undefined)continue;
        let rival:EnemyBase|undefined,best=448**2;
@@ -118,14 +119,32 @@ export class EnemyCivilizations {
          const d=(a.position.x-b.position.x)**2+(a.position.z-b.position.z)**2;
          if(d<=best){best=d;rival=b;}
        }
+       // A captured frontier can expose either side to a longer expedition.
+       if(endgame&&best>384**2&&(a.isolatedCycles??0)+cycles>=24){
+         let frontier=best;
+         for(const b of bases){
+           if(a===b||b.headquarters===undefined)continue;
+           const d=(a.position.x-b.position.x)**2+(a.position.z-b.position.z)**2;
+           if(d<=448**2||d>704**2)continue;
+           for(const land of this.bases.values()){
+             if(!land.destroyed)continue;
+             const other=land.occupiedBy===a.key?b:land.occupiedBy===b.key?a:undefined;
+             if(!other)continue;
+             const gap=(land.position.x-other.position.x)**2+(land.position.z-other.position.z)**2;
+             if(gap<frontier||(!rival&&gap===frontier)){
+               frontier=gap;best=d;rival=b;
+             }
+           }
+         }
+       }
        let remaining=2;
        if(best>91**2){
          const age=a.isolatedCycles=Math.min(24,(a.isolatedCycles??0)+cycles);
-         // Expand search in stages, keeping two defenders at home.
-         if(age<6||best>(age<12?192:age<18?288:age<24?384:448)**2)continue;
+         // Only a full expedition beyond normal range can commit the fifth unit.
+         if(age<6||best>(age<12?192:age<18?288:age<24?384:704)**2)continue;
          const strength=[...a.units].filter(this.alive).length;
          if(strength<4)continue;
-         remaining=Math.min(4,strength-2);
+         remaining=best>448**2&&strength===6?5:Math.min(4,strength-2);
        }else a.isolatedCycles=0;
        if(rival?.headquarters===undefined)continue;
        if(best>91**2)a.isolatedCycles=0;
