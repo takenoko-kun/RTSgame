@@ -54,3 +54,27 @@ export class Raids {
  this.wave++;this.pending=Array.from({length:strength},(_,i)=>this.wave>=3&&i%3===2?'heavy':'light');this.remaining=120;
  }
 }
+
+// Only report mobile forces in sight. A raid announcement alone is not contact.
+export function nearbyIncursion(
+ fighters:ReadonlyMap<number,{team:number;hp:number;damage:number;armor?:string}>,
+ positions:ReadonlyMap<number,{x:number;z:number}>,
+ sites:Iterable<{guardians:number[]}>,
+ home:{x:number;z:number},
+ visible:(x:number,z:number)=>boolean
+){
+ let nearest=28**2,raid=false;
+ let position:{x:number;z:number}|undefined;
+ const guards=new Set<number>();
+ for(const site of sites)for(const id of site.guardians)guards.add(id);
+ for(const [id,f] of fighters){
+  if(f.team<2||f.hp<=0||f.damage<=0||f.armor==='structure'||guards.has(id))continue;
+  const p=positions.get(id);
+  if(!p)continue;
+  const d=(p.x-home.x)**2+(p.z-home.z)**2;
+  if(d>28**2||!visible(p.x,p.z))continue;
+  if(f.team===2)raid=true;
+  else if(d<=nearest){nearest=d;position=p;}
+ }
+ return position?{position,raid}:undefined;
+}

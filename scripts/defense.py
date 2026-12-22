@@ -11,7 +11,7 @@ with sync_playwright() as pw:
         response = route.fetch()
         body = response.text().replace('20261220', str(seed))
         route.fulfill(response=response,body=body+'''
-window.trial={world,combat,economy,enemyCivilizations,raids,siege,construction,production,defense,facilities,save:()=>autosave.step(30),discoverResources,syncEnemyBases,
+window.trial={spawnUnit,notifications,updateFog,warnIncursion,world,combat,economy,enemyCivilizations,raids,siege,construction,production,defense,facilities,save:()=>autosave.step(30),discoverResources,syncEnemyBases,
  stop:()=>{speed=0;updateFog(1)}};
 ''')
     page.route('**/src/main.ts*',instrument)
@@ -31,12 +31,44 @@ window.trial={world,combat,economy,enemyCivilizations,raids,siege,construction,p
       }
       Object.assign(p,home);syncEnemyBases();
     }""",[dx,dz])
+    if os.getenv("MODE")=="contact":
+        # Controlled encounter, independent of the natural wave balance runs.
+        print(page.evaluate("""()=>{
+          const {spawnUnit,notifications:n,updateFog,warnIncursion,combat:c,world:w}=trial;
+          const team=[...c.fighters.values()].find(f=>f.team>=3).team;
+          const add=(team,side)=>{
+            for(let z=0;z>=-7;z--)for(let i=6;i<=12;i++){
+              const x=side*i;
+              if(w.clear({x,z},1.5)&&[...w.positions.values()].every(q=>Math.hypot(x-q.x,z-q.z)>3))
+                return spawnUnit({kind:'light',x,z,team});
+            }
+            throw Error('no test spawn space');
+          };
+          add(team,-1);add(2,1);
+          updateFog(1);warnIncursion();warnIncursion();
+          const alerts=n.history.filter(a=>a.key==='raid-crossfire');
+          if(alerts.length!==1||alerts[0].severity!=='critical')throw Error('overlap alert');
+          return alerts;
+        }"""))
+        page.get_by_text("通常襲撃と独立勢力が同時に接近！",exact=True).first.wait_for(state="visible")
+        assert not errors,errors
+        browser.close()
+        sys.exit(0)
     tick="""([mode,seconds])=>{
       const {world:w,combat:c,economy:m,raids:r,siege:s,enemyCivilizations:e,construction:b,production:p,defense:d,facilities:f}=trial;
       if(mode.endsWith("-population")){r.friendlyCount=()=>f.population;mode=mode.slice(0,-11)}
       if(mode.endsWith("-old")){r.friendlyCount=()=>f.population;m.threats=undefined;mode=mode.slice(0,-4)}
       const dt=1/30,plan=[['turret',...(mode==='mine'?[6,-6]:[6,2])],['factory',-8,6],['generator',-8,14]];
+      const late=mode==="late",mixed=mode==="mixed"||late;
+      const heavyWaves=[],spawn=r.spawn;
+      r.spawn=kind=>{
+        const ok=spawn(kind);
+        if(ok&&kind==="heavy")heavyWaves.push(r.wave);
+        return ok;
+      };
+      if(mixed)mode="pair";
       if(mode==="pair"){plan.push(["turret",-6,-4]);mode="build"}
+      if(mixed)plan.push(["supply",-15,12]);
       let site,queued=false,shots=false,peak=f.population;
       const waves=[],log=[],losses=[],damage=c.onDamage;
       let time=0;
@@ -61,7 +93,11 @@ window.trial={world,combat,economy,enemyCivilizations,raids,siege,construction,p
             }
           }
           const fac=f.completed.find(a=>a.kind==='factory');
-          if(fac&&!queued)queued=p.enqueue(fac.id,'light');
+          if(mixed&&fac&&(!late||n>=930*30)){
+            p.setRally(fac.id,{x:0,z:-5});
+            if(f.population<f.populationCap&&!p.queues.get(fac.id)?.length&&m.stock.mineral>=35)
+              queued=p.enqueue(fac.id,'light')||queued;
+          }else if(fac&&!queued)queued=p.enqueue(fac.id,'light');
         }
         if(mode==='loss'&&r.wave===3&&r.pending.length===0&&f.population){
           const source=[...c.fighters].find(([,u])=>u.team===2)[0];
@@ -70,7 +106,7 @@ window.trial={world,combat,economy,enemyCivilizations,raids,siege,construction,p
         time=Math.floor(n/30);w.step(dt);m.step(dt);const prev=r.wave;r.step(dt);
         if(prev!==r.wave){
           const armed=[...c.fighters.values()].filter(u=>u.team===1&&u.hp>0&&u.damage>0).length;
-          waves.push([r.wave,m.jobs.size,armed,f.population,r.pending.length,s.headquarters.hp]);
+          waves.push([r.wave,m.jobs.size,armed,f.population,r.pending.length,s.headquarters.hp,r.pending.filter(k=>k==="heavy").length]);
         }
         e.step(dt);b.step(dt);f.sync();p.step(dt);
         d.step(dt);c.step(dt);s.step(dt);shots ||= d.angles.size>0;
@@ -78,13 +114,16 @@ window.trial={world,combat,economy,enemyCivilizations,raids,siege,construction,p
         if(n%1800===1799||!s.headquarters.hp)log.push([(n+1)/30,r.wave,s.headquarters.hp,f.population,m.stock.mineral,r.enemyCount()]);
         if(!s.headquarters.hp)break;
       }
-      return {waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+      return {heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
     }"""
     mode=os.getenv('MODE','build')
-    assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","bare-population","build-population","pair-population")
-    seconds=int(os.getenv('SECONDS_GAME','1020')) if mode!='loss' else 475
+    assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","mixed","late","bare-population","build-population","pair-population")
+    seconds=int(os.getenv('SECONDS_GAME','1260' if mode in ('mixed','late') else '1020')) if mode!='loss' else 475
     result=page.evaluate(tick,[mode,seconds])
     print(seed,mode,result,flush=True)
+    if mode in ("mixed","late") and seconds==1260:
+        assert result["log"][-1][1]==10 and result["log"][-1][2]>0 and result["log"][-1][5]==0
+        assert result["heavyWaves"] and (mode!="late" or 9 in result["heavyWaves"])
     if mode=="bare" and seconds>=480:
         assert any(row[0]==480 and row[2]>0 and row[5]==0 for row in result["log"]),result
     if mode in ("build","pair") and seconds==1020:

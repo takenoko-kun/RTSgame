@@ -50,15 +50,43 @@ export class Economy {
    const p=this.world.positions.get(id);
    if(!p)continue;
    let danger:Position|undefined,best=Infinity;
+   let firstTeam=0,crossfire=false;
+   const nearby:{position:Position;range:number}[]=[];
    for(const [enemy,f] of this.threats){
     if(f.team===1||f.damage<=0||f.hp<=0)continue;
     const q=this.world.positions.get(enemy);
     if(!q)continue;
     const d=(p.x-q.x)**2+(p.z-q.z)**2;
-    if(d<best&&d<=(f.range+6)**2){danger=q;best=d;}
+    if(d>(f.range+6)**2)continue;
+    if(firstTeam&&firstTeam!==f.team)crossfire=true;
+    firstTeam=f.team;
+    nearby.push({position:q,range:f.range});
+    if(d<best){danger=q;best=d;}
    }
    if(!danger)continue;
    const m=this.world.motions.get(id)!;
+   if(crossfire){
+    // Rank short, directly reachable exits by the smallest clearance to any weapon.
+    const clearance=(point:Position)=>nearby.reduce((min,t)=>Math.min(min,distance(point,t.position)-t.range),Infinity);
+    const dock=this.nearestDock(p),limit=Math.max(22,distance(p,dock));
+    const radius=this.world.radii.get(id)!;
+    let goal:Position|undefined,score=clearance(p);
+    for(let i=0;i<16;i++){
+     const a=i*Math.PI/8;
+     const q={x:p.x+7*Math.cos(a),z:p.z+7*Math.sin(a)};
+     if(distance(q,dock)>limit)continue;
+     const value=clearance(q);
+     if(value<=score||!this.world.segment(p,q,radius))continue;
+     score=value;goal=q;
+    }
+    if(goal){
+     if(!m.target||clearance(m.target)<score-1||!this.fleeing.has(j)){
+      this.progress.delete(j);this.world.move(id,goal);
+     }
+     this.fleeing.set(j,3);j.phase='idle';j.timer=0;
+     continue;
+    }
+   }
    if(!this.fleeing.has(j)||!m.target||distance(m.target,danger)<distance(p,danger)){
     const dock=this.nearestDock(p);
     const angle=Math.atan2(dock.z-danger.z,dock.x-danger.x);
