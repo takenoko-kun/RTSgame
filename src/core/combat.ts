@@ -47,6 +47,22 @@ export class Combat {
        route.via={x:target.x+(dx*24-dz*side)/d,z:target.z+(dz*24+dx*side)/d};
      }
    }
+   if(route.stuck>=4&&Math.hypot(p.x-target.x,p.z-target.z)>448){
+     // A mobile-unit path can cross its own stationary HQ. Exit on the nearer side.
+     for(const [base,hq] of this.fighters){
+       if(hq.team!==f.team||hq.armor!=='structure')continue;
+       const center=this.world.positions.get(base);
+       if(!center)continue;
+       const dx=target.x-center.x,dz=target.z-center.z,length=Math.hypot(dx,dz);
+       const x=p.x-center.x,z=p.z-center.z;
+       const clearance=(this.world.radii.get(base)??0)+(this.world.radii.get(id)??0);
+       if(clearance<=0||length<=448||Math.hypot(x,z)>clearance+5||x*dx+z*dz>=0)continue;
+       const side=(dx*z-dz*x>=0?1:-1)*(clearance+5);
+       route.via={x:p.x+2*x/clearance-dz*side/length,z:p.z+2*z/clearance+dx*side/length};
+       route.stuck=0;
+       break;
+     }
+   }
    if(!route.via&&route.stuck>=4){
      const angle=Math.atan2(p.z-target.z,p.x-target.x)+(id%2?1:-1)*1.8;
      route.via={x:p.x+7*Math.cos(angle),z:p.z+7*Math.sin(angle)};

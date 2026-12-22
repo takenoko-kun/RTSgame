@@ -101,6 +101,16 @@ export class EnemyCivilizations {
      owner.mineral+=amount;
    }
  }
+ private bordersMeet(a:EnemyBase,b:EnemyBase){
+   for(const left of this.bases.values()){
+     if(!left.destroyed||left.occupiedBy!==a.key)continue;
+     for(const right of this.bases.values()){
+       if(!right.destroyed||right.occupiedBy!==b.key)continue;
+       if(Math.hypot(left.position.x-right.position.x,left.position.z-right.position.z)<=448)return true;
+     }
+   }
+   return false;
+ }
  stepWars(dt:number){
    if(!Number.isFinite(dt)||dt<=0)return;
    this.warElapsed+=dt;
@@ -110,7 +120,8 @@ export class EnemyCivilizations {
    this.harvest(cycles);
    const bases=[...this.bases.values()].filter(b=>!b.destroyed&&(b.headquarters===undefined||this.alive(b.headquarters)));
    if(this.attack){
-     const endgame=bases.filter(b=>b.headquarters!==undefined).length<=3;
+     const livingHQs=bases.filter(b=>b.headquarters!==undefined).length;
+     const endgame=livingHQs<=3;
      for(const a of bases){
        if(a.headquarters===undefined)continue;
        let rival:EnemyBase|undefined,best=448**2;
@@ -125,7 +136,11 @@ export class EnemyCivilizations {
          for(const b of bases){
            if(a===b||b.headquarters===undefined)continue;
            const d=(a.position.x-b.position.x)**2+(a.position.z-b.position.z)**2;
-           if(d<=448**2||d>704**2)continue;
+           if(d<=448**2||d>896**2)continue;
+           if(livingHQs===2&&a.research===10&&b.research===10&&(d<=704**2||this.bordersMeet(a,b))){
+             best=d;rival=b;break;
+           }
+           if(d>704**2)continue;
            for(const land of this.bases.values()){
              if(!land.destroyed)continue;
              const other=land.occupiedBy===a.key?b:land.occupiedBy===b.key?a:undefined;
@@ -140,11 +155,11 @@ export class EnemyCivilizations {
        let remaining=2;
        if(best>91**2){
          const age=a.isolatedCycles=Math.min(24,(a.isolatedCycles??0)+cycles);
-         // Only a full expedition beyond normal range can commit the fifth unit.
-         if(age<6||best>(age<12?192:age<18?288:age<24?384:704)**2)continue;
+         // A full army can also commit a fifth unit in a mature two-HQ duel.
+         if(age<6||best>(age<12?192:age<18?288:age<24?384:896)**2)continue;
          const strength=[...a.units].filter(this.alive).length;
          if(strength<4)continue;
-         remaining=best>448**2&&strength===6?5:Math.min(4,strength-2);
+         remaining=(best>448**2||(livingHQs===2&&age>=24&&a.research===10))&&strength===6?5:Math.min(4,strength-2);
        }else a.isolatedCycles=0;
        if(rival?.headquarters===undefined)continue;
        if(best>91**2)a.isolatedCycles=0;

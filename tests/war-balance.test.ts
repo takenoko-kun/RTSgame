@@ -405,3 +405,100 @@ it('opens the frontier only when three or fewer living HQs remain',()=>{
  e.stepWars(30);
  expect(sent).toEqual([[1,20],[2,20],[5,10],[6,10]]);
 });
+
+it('steers a blocked long-range column around its own HQ without penetrating it',()=>{
+ const w=new World([],1000),c=new Combat(w);
+ const home=w.spawn({x:0,z:0},0,3.9);
+ const soldier=w.spawn({x:6.1,z:0},3,2.08);
+ const target=w.spawn({x:-660,z:0},0,3.9);
+ const stats={team:3,maxHp:1000,damage:0,range:10,cooldown:1,projectileSpeed:12};
+ c.register(home,{...stats,armor:'structure'});
+ c.register(target,{...stats,team:4,armor:'structure'});
+ c.register(soldier,{...stats,damage:35});
+ c.attack(soldier,target);
+ for(let i=0;i<5;i++)c.chaseEnemies(.5);
+ const via=c.fighters.get(soldier)!.approach!.via!;
+ expect(via.x).toBeGreaterThan(6.1);
+ expect(Math.abs(via.z)).toBeGreaterThan(6);
+ let closest=Infinity;
+ for(let i=0;i<600;i++){
+   w.step(1/30);c.chaseEnemies(1/30);
+   const p=w.positions.get(soldier)!;
+   closest=Math.min(closest,Math.hypot(p.x,p.z));
+ }
+ expect(closest).toBeGreaterThanOrEqual(5.98-1e-7);
+ expect(w.positions.get(soldier)!.x).toBeLessThan(-10);
+ expect(c.orders.get(soldier)).toBe(target);
+});
+
+it('allows a mature final pair to engage after losing the connecting territory',()=>{
+ const {e,west,east,sent}=frontier(668,320);
+ delete e.bases.get('border')!.occupiedBy;
+ west.research=10;east.research=9;
+ west.units=new Set([1,2,3,4,9,11]);
+ e.stepWars(720);
+ expect(sent).toEqual([]);
+ east.research=10;
+ e.stepWars(30);
+ expect(sent).toEqual([[1,20],[2,20],[3,20],[4,20],[9,20],[5,10],[6,10]]);
+ e.stepWars(30);
+ expect(sent).toHaveLength(7);
+});
+
+it('still requires a frontier for three factions outside normal range',()=>{
+ const {e,west,east,sent}=frontier(668,320);
+ delete e.bases.get('border')!.occupiedBy;
+ e.register('third',{x:0,z:1000});
+ const third=e.bases.get('third')!;
+ third.headquarters=40;
+ third.research=west.research=east.research=10;
+ e.stepWars(720);
+ expect(sent).toEqual([]);
+});
+
+it('commits five only after the full wait in a mature 448m duel and keeps one in reserve',()=>{
+ const {e,west,sent}=frontier(448,300);
+ west.research=10;
+ west.units=new Set([1,2,3,4,9,11]);
+ e.stepWars(23*30);
+ expect(sent).toEqual([]);
+ e.stepWars(30);
+ expect(sent.map(([id])=>id)).toEqual([1,2,3,4,9,5,6]);
+ expect(west.isolatedCycles).toBe(0);
+});
+
+it('requires two neighboring occupied territories beyond the normal duel cap',()=>{
+ const {e,west,east,sent}=frontier(705,320);
+ west.research=east.research=10;
+ e.stepWars(720);
+ expect(sent).toEqual([]);
+});
+
+it('does not detour around a friendly HQ that is behind the marching unit',()=>{
+ const w=new World([],1000),c=new Combat(w);
+ const home=w.spawn({x:0,z:0},0,3.9),soldier=w.spawn({x:8,z:0},3,2),target=w.spawn({x:660,z:0},0,3.9);
+ const stats={team:3,maxHp:1000,damage:0,range:10,cooldown:1,projectileSpeed:12};
+ c.register(home,{...stats,armor:'structure'});
+ c.register(target,{...stats,team:4,armor:'structure'});
+ c.register(soldier,{...stats,damage:35});
+ c.attack(soldier,target);
+ for(let i=0;i<5;i++)c.chaseEnemies(.5);
+ expect(c.fighters.get(soldier)!.approach?.via).toBeUndefined();
+ expect(w.motions.get(soldier)!.target!.x).toBeGreaterThan(640);
+});
+
+it.each([[896,448,4],[897,448,0],[896,449,0]])('checks both HQ distance %i and territory gap %i for final contact',(distance,gap,count)=>{
+ const {e,west,east,sent}=frontier(distance,220+gap);
+ west.research=east.research=10;
+ e.register('westBorder',{x:220,z:0});
+ e.bases.get('westBorder')!.headquarters=41;
+ e.conquer(41,e.factionId('west'));
+ e.stepWars(23*30);
+ expect(sent).toEqual([]);
+ e.stepWars(30);
+ expect(sent).toHaveLength(count);
+ sent.length=0;
+ delete e.bases.get('westBorder')!.occupiedBy;
+ e.stepWars(720);
+ expect(sent).toEqual([]);
+});
