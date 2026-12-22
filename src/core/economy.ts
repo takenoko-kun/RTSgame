@@ -13,11 +13,11 @@ export class Economy {
  nearestDock(pos:Position){return [this.dock,...this.extraDocks].filter(p=>this.world.clear(p,.8)).sort((a,b)=>distance(pos,a)-distance(pos,b))[0]??this.dock;}
  readonly priorities:Record<Deposit['kind'],number>={mineral:2,energy:2,rare:1};
  setPriority(kind:Deposit['kind'],value:number){if(Number.isInteger(value)&&value>=0&&value<=3){this.priorities[kind]=value;for(const [id,j] of this.jobs){if(!j.auto||j.cargo>0)continue;j.deposit=null;j.timer=0;const m=this.world.motions.get(id);if(m){m.target=null;m.path=[];}}}}
- resume(id:Entity){const j=this.jobs.get(id);if(j){j.auto=true;j.deposit=null;j.timer=0;j.phase='idle';const m=this.world.motions.get(id);if(m){m.target=null;m.path=[];}}}
+ resume(id:Entity){const j=this.jobs.get(id);if(j){this.fleeing.delete(j);j.auto=true;j.deposit=null;j.timer=0;j.phase='idle';const m=this.world.motions.get(id);if(m){m.target=null;m.path=[];}}}
  constructor(readonly world:World,readonly deposits:Deposit[],readonly dock:Position){}
  register(id:Entity){this.jobs.set(id,{deposit:null,cargo:0,kind:'mineral',phase:'idle',timer:0,auto:true});}
- manual(id:Entity){const j=this.jobs.get(id);if(j){j.auto=false;j.phase='idle';j.deposit=null;j.timer=0;}}
- assign(id:Entity,deposit:number){const j=this.jobs.get(id);if(!j||!this.deposits.some(d=>d.id===deposit&&this.canMine(d)))return;j.auto=true;j.deposit=deposit;j.phase='idle';j.timer=0;}
+ manual(id:Entity){const j=this.jobs.get(id);if(j){this.fleeing.delete(j);j.auto=false;j.phase='idle';j.deposit=null;j.timer=0;}}
+ assign(id:Entity,deposit:number){const j=this.jobs.get(id);if(!j||!this.deposits.some(d=>d.id===deposit&&this.canMine(d)))return;this.fleeing.delete(j);j.auto=true;j.deposit=deposit;j.phase='idle';j.timer=0;}
  private progress=new WeakMap<Job,{x:number;z:number;elapsed:number;attempt:number}>();
  private approach(id:Entity,p:Position,range:number,dt:number):boolean{
   const pos=this.world.positions.get(id)!;const job=this.jobs.get(id)!;
@@ -39,10 +39,68 @@ export class Economy {
   for(let i=0;i<12;i++){const a=angle+i*Math.PI/6;const goal={x:p.x+Math.cos(a)*range*.8,z:p.z+Math.sin(a)*range*.8};if(!this.world.clear(goal,this.world.radii.get(id)!))continue;this.world.move(id,goal);if(this.world.motions.get(id)?.target)break;}
   return false;
  }
+ // Sample armed enemies four times per second. Only automatic jobs may be diverted.
+ threats?:ReadonlyMap<Entity,{team:number;damage:number;range:number;hp:number}>;
+ private fleeing=new WeakMap<Job,number>();
+ private scan=0;
+ private checkSafety(){
+  if(!this.threats)return;
+  for(const [id,j] of this.jobs){
+   if(!j.auto)continue;
+   const p=this.world.positions.get(id);
+   if(!p)continue;
+   let danger:Position|undefined,best=Infinity;
+   for(const [enemy,f] of this.threats){
+    if(f.team===1||f.damage<=0||f.hp<=0)continue;
+    const q=this.world.positions.get(enemy);
+    if(!q)continue;
+    const d=(p.x-q.x)**2+(p.z-q.z)**2;
+    if(d<best&&d<=(f.range+6)**2){danger=q;best=d;}
+   }
+   if(!danger)continue;
+   const m=this.world.motions.get(id)!;
+   if(!this.fleeing.has(j)||!m.target||distance(m.target,danger)<distance(p,danger)){
+    const dock=this.nearestDock(p);
+    const angle=Math.atan2(dock.z-danger.z,dock.x-danger.x);
+    this.progress.delete(j);
+    m.target=null;m.path=[];
+    for(const turn of [0,1,-1,2,-2]){
+     const goal={x:dock.x+8*Math.cos(angle+turn),z:dock.z+8*Math.sin(angle+turn)};
+     // Do not cross an attacker to reach the far side of a dock.
+     if((goal.x-p.x)*(danger.x-p.x)+(goal.z-p.z)*(danger.z-p.z)>0)continue;
+     if(distance(goal,danger)<=distance(p,danger)||!this.world.clear(goal,this.world.radii.get(id)!))continue;
+     this.world.move(id,goal);
+     if(m.target)break;
+    }
+    if(!m.target||distance(m.target,danger)<=distance(p,danger)){
+     const away=Math.atan2(p.z-danger.z,p.x-danger.x);
+     // A pursuer between the worker and home should not drive it off the map.
+     const limit=Math.max(22,distance(p,dock));
+     for(const turn of [0,1.2,-1.2,1.8,-1.8]){
+      const goal={x:p.x+7*Math.cos(away+turn),z:p.z+7*Math.sin(away+turn)};
+      if(distance(goal,dock)>limit||distance(goal,danger)<=distance(p,danger))continue;
+      this.world.move(id,goal);
+      if(m.target)break;
+     }
+    }
+   }
+   this.fleeing.set(j,3);
+   j.phase='idle';j.timer=0;
+  }
+ }
  step(dt:number){
   if(!Number.isFinite(dt)||dt<=0)return;
+  this.scan-=dt;
+  if(this.scan<=0){this.scan=.25;this.checkSafety();}
   for(const [id,j] of this.jobs){
    const pos=this.world.positions.get(id);if(!pos){this.jobs.delete(id);continue;}if(!j.auto)continue;
+   const remaining=this.fleeing.get(j);
+   if(remaining!==undefined){
+    if(remaining>dt){this.fleeing.set(j,remaining-dt);continue;}
+    this.fleeing.delete(j);
+    const motion=this.world.motions.get(id)!;
+    motion.target=null;motion.path=[];
+   }
    if(j.cargo>0&&j.phase!=='gather'){j.phase='return';if(this.approach(id,this.nearestDock(pos),3.5,dt)){this.stock[j.kind]+=j.cargo;this.onDelivery(id,j.cargo);j.cargo=0;j.phase='idle';const m=this.world.motions.get(id)!;m.target=null;m.path=[];}continue;}
    let d=this.deposits.find(d=>d.id===j.deposit&&(d.renewable||d.remaining>0));
    if(d&&!this.canMine(d)){

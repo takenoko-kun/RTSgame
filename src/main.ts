@@ -141,6 +141,7 @@ const enemyCivilizations=new EnemyCivilizations((base,kind)=>{const r=stats[kind
   if(p&&fog.state(p.x,p.z)===2)notify('war-'+target,enemyLabel(combat.fighters.get(target)?.team??2)+'への攻撃命令','info',p,60);
 });
 enemyCivilizations.deposits=deposits;
+economy.threats=combat.fighters;
 economy.canMine=d=>!enemyCivilizations.mineralOwner(d);
 function enemyRace(team:number){
   return team>=3?[...enemyCivilizations.bases.values()][team-3]?.civilization:undefined;

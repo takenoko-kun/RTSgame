@@ -6,3 +6,49 @@ describe('economy',()=>{
  it('manual order disables automation',()=>{const w=new World(),id=w.spawn({x:0,z:0},4);const e=new Economy(w,[],{x:0,z:0});e.register(id);e.manual(id);w.move(id,{x:4,z:0});e.step(1);expect(w.motions.get(id)!.target).toEqual({x:4,z:0});});
  it('renewable energy is not depleted',()=>{const w=new World(),id=w.spawn({x:0,z:0},4);const d:Deposit={id:1,kind:'energy',position:{x:0,z:0},remaining:0,renewable:true};const e=new Economy(w,[d],{x:0,z:0});e.register(id);for(let i=0;i<200;i++)e.step(.05);expect(e.stock.energy).toBeGreaterThan(50);expect(d.remaining).toBe(0);});
 });
+describe('worker safety',()=>{
+ function setup(){
+  const w=new World(),id=w.spawn({x:10,z:0},4,.5),enemy=w.spawn({x:16,z:0},0,.5);
+  const e=new Economy(w,[{id:1,kind:'mineral',position:{x:10,z:0},remaining:20,renewable:false}],{x:0,z:0});
+  e.register(id);
+  const threats=new Map([[enemy,{team:2,damage:10,range:6,hp:100}]]);
+  e.threats=threats;
+  return {w,id,e,enemy,threats,j:e.jobs.get(id)!};
+ }
+ it('keeps cargo during flight and delivers it once after danger passes',()=>{
+  const {w,id,e,threats,j}=setup();
+  j.cargo=10;j.phase='return';
+  e.step(.1);
+  expect(w.motions.get(id)!.target!.x).toBeLessThan(0);
+  expect(j.cargo).toBe(10);
+  threats.clear();
+  for(let i=0;i<110;i++){w.step(.05);e.step(.05);}
+  expect(e.stock.mineral).toBe(110);expect(j.cargo).toBe(0);
+ });
+ it('leaves manual movement alone after an interrupted harvest',()=>{
+  const {w,id,e,j}=setup();
+  j.phase='gather';j.timer=1.99;
+  e.step(.1);
+  expect(j.timer).toBe(0);expect(e.deposits[0].remaining).toBe(20);
+  e.manual(id);w.move(id,{x:11,z:2});e.step(4);
+  expect(w.motions.get(id)!.target).toEqual({x:11,z:2});
+ });
+ it('ignores friendlies, dead fighters and unarmed targets',()=>{
+  for(const override of [{team:1},{hp:0},{damage:0}]){
+   const {e,j,threats,enemy}=setup();
+   Object.assign(threats.get(enemy)!,override);
+   e.step(.1);expect(j.phase).toBe('gather');
+  }
+ });
+});
+
+it('does not flee farther away when a pursuer blocks the dock',()=>{
+ const w=new World(),id=w.spawn({x:25,z:0},4,.5),enemy=w.spawn({x:20,z:0},0,.5);
+ const e=new Economy(w,[],{x:0,z:0});
+ e.register(id);
+ e.threats=new Map([[enemy,{team:3,damage:10,range:8,hp:100}]]);
+ e.step(.05);
+ const goal=w.motions.get(id)!.target!;
+ expect(Math.hypot(goal.x,goal.z)).toBeLessThanOrEqual(25);
+ expect(Math.hypot(goal.x-20,goal.z)).toBeGreaterThan(5);
+});

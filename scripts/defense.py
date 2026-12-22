@@ -33,16 +33,30 @@ window.trial={world,combat,economy,enemyCivilizations,raids,siege,construction,p
     }""",[dx,dz])
     tick="""([mode,seconds])=>{
       const {world:w,combat:c,economy:m,raids:r,siege:s,enemyCivilizations:e,construction:b,production:p,defense:d,facilities:f}=trial;
-      const dt=1/30,plan=[['turret',6,2],['factory',-8,6],['generator',-8,14]];
+      if(mode.endsWith("-old")){m.threats=undefined;mode=mode.slice(0,-4)}
+      const dt=1/30,plan=[['turret',...(mode==='mine'?[6,-6]:[6,2])],['factory',-8,6],['generator',-8,14]];
+      if(mode==="pair"){plan.push(["turret",-6,-4]);mode="build"}
       let site,queued=false,shots=false,peak=f.population;
-      const log=[];
+      const log=[],losses=[],damage=c.onDamage;
+      let time=0;
+      c.onDamage=(a,id,h,t)=>{
+        if(m.jobs.has(id)&&c.fighters.get(id)?.hp===0){
+          const pos=w.positions.get(id);
+          losses.push([time,id,a,t,Math.round(pos.x),Math.round(pos.z),m.jobs.get(id).phase]);
+        }
+        damage(a,id,h,t);
+      };
       for(let n=0;n<seconds*30;n++){
-        if(mode==='build'&&n%30===0){
-          if(site?.complete){m.resume(site.builder);site=null}
+        if((mode==='build'||mode==='mine')&&n%30===0){
+          if(site&&!b.sites.has(site.id))site=null;
+          if(site?.complete){m.resume(site.builder);site=null;plan.shift()}
+          if(site&&!m.jobs.has(site.builder)&&m.jobs.size){
+            site.builder=m.jobs.keys().next().value;b.assign(site,site.builder);
+          }
           if(!site&&plan.length){
             const [k,x,z]=plan[0],id=[...m.jobs.keys()][0];
             if(id&& (site=b.reserve(k,{x,z}))){
-              site.builder=id;b.assign(site,id);plan.shift();
+              site.builder=id;b.assign(site,id);
             }
           }
           const fac=f.completed.find(a=>a.kind==='factory');
@@ -52,24 +66,26 @@ window.trial={world,combat,economy,enemyCivilizations,raids,siege,construction,p
           const source=[...c.fighters].find(([,u])=>u.team===2)[0];
           for(const [id,u] of c.fighters)if(u.team===1)c.damageUnit(source,id,1e6);
         }
-        w.step(dt);m.step(dt);r.step(dt);e.step(dt);b.step(dt);f.sync();p.step(dt);
+        time=Math.floor(n/30);w.step(dt);m.step(dt);r.step(dt);e.step(dt);b.step(dt);f.sync();p.step(dt);
         d.step(dt);c.step(dt);s.step(dt);shots ||= d.angles.size>0;
         peak=Math.max(peak,f.population);
         if(n%1800===1799||!s.headquarters.hp)log.push([(n+1)/30,r.wave,s.headquarters.hp,f.population,m.stock.mineral,r.enemyCount()]);
         if(!s.headquarters.hp)break;
       }
-      return {log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+      return {losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
     }"""
     mode=os.getenv('MODE','build')
-    assert mode in ("build","bare","loss")
-    result=page.evaluate(tick,[mode,475])
+    assert mode in ("build","bare","loss","mine","build-old","mine-old","pair")
+    result=page.evaluate(tick,[mode,660 if mode!='loss' else 475])
     print(seed,mode,result,flush=True)
-    if mode in ("build","bare"):
-        assert page.evaluate("trial.raids.wave===3 && trial.siege.headquarters.hp===1000 && trial.raids.enemyCount()===0")
+    if mode=="bare":
+        assert result["log"][-1][1]>=3
     if mode=='build':
-        assert result['queued'] and result['q']==0 and result['shots'] and result['log'][-1][1]==3
+        assert page.evaluate("trial.raids.wave===5 && trial.siege.headquarters.hp===1000 && trial.raids.enemyCount()===0")
+        assert result['workers']>=4
+        assert result['queued'] and result['q']==0 and result['shots'] and result['log'][-1][1]==5
         assert set(result["sites"])=={"turret","factory","generator"}
-    elif mode=='loss':
+    elif mode=="loss" or (mode=="bare" and result["log"][-1][2]==0):
         assert page.evaluate('trial.siege.headquarters.hp===0 && trial.facilities.population===0')
         page.get_by_text('文明を緊急再建',exact=True).evaluate('(button)=>button.click()')
         page.wait_for_function('trial.siege.headquarters.hp===1000')
@@ -80,8 +96,8 @@ window.trial={world,combat,economy,enemyCivilizations,raids,siege,construction,p
         page.wait_for_function('window.trial && !document.body.innerText.includes("はじめから")')
         page.evaluate('trial.stop()')
         print('restored',page.evaluate('[trial.siege.headquarters.hp,trial.facilities.population,trial.raids.remaining,trial.raids.enemyCount()]'),flush=True)
-        assert page.evaluate('trial.facilities.population===1 && trial.siege.headquarters.hp===1000 && trial.raids.wave===3 && trial.raids.enemyCount()===0')
+        assert page.evaluate('trial.facilities.population===1 && trial.siege.headquarters.hp===1000 && trial.raids.wave==='+str(result["log"][-1][1])+' && trial.raids.enemyCount()===0')
         print(page.evaluate(tick,['resume',119]),page.evaluate('trial.facilities.population'),flush=True)
-        assert page.evaluate('trial.facilities.population===1 && trial.siege.headquarters.hp===1000 && trial.raids.wave===3')
+        assert page.evaluate('trial.facilities.population===1 && trial.siege.headquarters.hp===1000 && trial.raids.wave==='+str(result["log"][-1][1])+'')
     assert not errors,errors
     browser.close()
