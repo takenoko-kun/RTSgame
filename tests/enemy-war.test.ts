@@ -74,3 +74,31 @@ it('keeps legacy ruins neutral and grants no loot to raiders',()=>{
   expect(e.conquer(10,2)).toBe(0);
   expect(e.controls(a)).toBe(false);
 });
+
+it('bounds saved debris and hides unseen battlefields',()=>{
+  const {e,a}=front();
+  expect(e.battlefield(()=>true)).toEqual([]);
+  for(let x=0;x<10;x++)e.recordDebris(3,{x,z:0});
+  e.recordDebris(3,{x:Infinity,z:1});
+  expect(a.debris?.length).toBe(8);
+  const restored=front().e;
+  for(const [key,value] of structuredClone(e.bases))restored.bases.set(key,value);
+  expect(restored.battlefield(()=>false)).toEqual([]);
+  expect(restored.battlefield(p=>p.x<3).map(s=>s.position.x)).toEqual([2]);
+});
+it('reports conquest once and converts occupied ruins to neutral after liberation',()=>{
+  const {e}=front();
+  const events:boolean[]=[];
+  e.onFall=(_,occupied)=>events.push(occupied);
+  e.conquer(20,3);
+  e.conquer(20,3);
+  expect(e.battlefield(()=>true).map(s=>s.occupied)).toEqual([true]);
+  e.conquer(10,1);
+  expect(events).toEqual([true,false]);
+  expect(e.battlefield(()=>true).map(s=>s.occupied)).toEqual([false,false]);
+});
+it('rebuilds visible HQ rubble from legacy saves without debris',()=>{
+  const {e,b}=front();
+  b.destroyed=true;
+  expect(e.battlefield(()=>true)).toEqual([{position:b.position,hq:true,occupied:false}]);
+});
