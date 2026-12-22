@@ -163,3 +163,20 @@ it('checks the whole sidestep for terrain and traffic',()=>{
  expect(w.canStepTo(id,{x:0,z:6})).toBe(false);
  expect(w.canStepTo(id,{x:6,z:0})).toBe(true);
 });
+
+it('dispatches a third miner only for long supply lines with a low stock and six automatic workers',()=>{
+ for(const [stock,size,near,expected] of [[74,6,false,3],[75,6,false,2],[74,5,false,2],[74,6,true,2]] as const){
+  const w=new World([],200);
+  const e=new Economy(w,[
+   {id:1,kind:'mineral',position:{x:4,z:0},remaining:0,renewable:false},
+   {id:2,kind:'energy',position:{x:0,z:1},remaining:0,renewable:true},
+   {id:3,kind:'mineral',position:{x:110,z:0},remaining:500,renewable:false}
+  ],{x:0,z:0});
+  if(near)e.extraDocks=[{x:100,z:0}];
+  e.stock.mineral=stock;
+  for(let i=0;i<size;i++)e.register(w.spawn({x:0,z:i*1.2},5,.5));
+  e.step(.05);
+  expect([...e.jobs.values()].filter(j=>j.deposit===3)).toHaveLength(expected);
+  expect(e.stock.mineral).toBe(stock);
+ }
+});

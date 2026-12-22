@@ -42,3 +42,25 @@ it('keeps automatic miners working after queue restore while manual workers rall
  p.step(60);p.step(60);
  expect(rallies).toEqual([undefined,point]);
 });
+
+it('holds one extra worker cost for long-haul light vehicle expansion only',()=>{
+ const w=new World([],200);
+ const e=new Economy(w,[{id:1,kind:'mineral',position:{x:110,z:0},remaining:500,renewable:false}],{x:0,z:0});
+ const b=new Construction(w,e),f=new Facilities(b),p=new Production(f,()=>false);
+ const fac=b.reserve('factory',{x:0,z:0})!;fac.complete=true;
+ let lights=4;
+ const a=new Automation(f,p,k=>k==='light'?lights:k==='worker'?6:0);
+ a.rebuild.enabled=true;a.targets.worker=6;a.targets.light=8;
+ for(let z=0;z<3;z++){
+  const id=w.spawn({x:45,z:z*2},5,.5);
+  e.register(id);e.assign(id,1);
+ }
+ e.stock.mineral=94;a.step(1);expect(p.queues.size).toBe(0);
+ e.stock.mineral=95;a.step(1);expect(e.stock.mineral).toBe(60);
+ expect(p.enqueue(fac.id,'light')).toBe(true);
+ expect(e.stock.mineral).toBe(25);
+ p.crystal=true;expect(a.longHaulReserve).toBe(22);
+ lights=3;expect(a.longHaulReserve).toBe(0);
+ lights=4;e.extraDocks=[{x:100,z:0}];expect(a.longHaulReserve).toBe(0);
+ e.extraDocks=[];a.rebuild.enabled=false;expect(a.longHaulReserve).toBe(0);
+});

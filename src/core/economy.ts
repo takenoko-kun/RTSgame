@@ -88,9 +88,12 @@ export class Economy {
    active++;
    if(job!==j&&this.deposits.some(d=>d.id===job.deposit&&d.kind==='mineral'&&d.remaining>0))miners++;
   }
-  if(miners>=Math.min(2,Math.ceil(active/3)))return;
+  const longHaul=miners===2&&active>=6&&this.stock.mineral<75;
+  if(!longHaul&&miners>=Math.min(2,Math.ceil(active/3)))return;
   const dock=this.nearestDock(pos),radius=this.world.radii.get(id)!;
   const candidates=this.deposits.filter(d=>d.id!==blocked&&d.kind==='mineral'&&d.remaining>0&&distance(d.position,dock)<=128&&this.canMine(d));
+  // One extra carrier only when every remaining nearby deposit needs a long haul.
+  if(longHaul&&candidates.some(d=>distance(d.position,this.nearestDock(d.position))<100))return;
   candidates.sort((a,b)=>distance(a.position,dock)-distance(b.position,dock));
   for(const side of [false,true])for(const d of candidates){
    const a=Math.atan2(pos.z-d.position.z,pos.x-d.position.x);

@@ -127,6 +127,12 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
           else waits.push([time,q.x,q.z,reason,1,m.stock.mineral]);
         }
       };
+      const purchases=[],enqueue=p.enqueue.bind(p);
+      p.enqueue=(factory,kind,...args)=>{
+        const before=m.stock.mineral,ok=enqueue(factory,kind,...args);
+        if(ok)purchases.push([time,kind,before-m.stock.mineral]);
+        return ok;
+      };
       const rebuilt=[],reserveSite=b.reserve.bind(b);
       b.reserve=(kind,...args)=>{const site=reserveSite(kind,...args);if(site&&kind==="turret")rebuilt.push([time,site.id,site.position]);return site};
       const destroyed=[],damageSite=b.damage.bind(b);
@@ -204,7 +210,7 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         if(!s.headquarters.hp)break;
       }
       const mines=m.deposits.filter(v=>v.kind==='mineral'&&v.remaining&&m.canMine(v)).map(v=>[v.id,Math.round(v.position.x),Math.round(v.position.z),v.remaining]).sort((a,b)=>Math.hypot(a[1],a[2])-Math.hypot(b[1],b[2])).slice(0,3);
-      return {waits,rebuilt,destroyed,ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+      return {purchases,waits,rebuilt,destroyed,ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
     }"""
     mode=os.getenv('MODE','build')
     assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","mixed","late","escape","managed","guarded","bare-population","build-population","pair-population")
@@ -222,6 +228,14 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
     if replay:
         assert result["ledger"][50][1:4]==[1139,1190,49]
         assert result["ledger"][60][1]-result["ledger"][50][1]>20
+    if mode=="guarded" and seconds==4860 and rebuild and (seed,dx,dz) in [(77,2,1),(20261220,0,0),(20261222,-2,1)]:
+        end=result["log"][-1]
+        assert end[:2]==[4860,40] and end[2]>0 and end[5]==0
+        assert len(result["ledger"])==81 and result["workers"]>0
+        if seed==20261220 and guardLimit==2:
+            start,mid,finish=(result["ledger"][i] for i in (60,70,80))
+            assert mid[3]>=start[3] and finish[3]>=mid[3]
+            assert len(result["turretHealth"])==2
     if mode=="guarded" and seconds==4260 and rebuild and (seed,dx,dz) in [(77,2,1),(20261220,0,0),(20261222,-2,1)]:
         end=result["log"][-1]
         assert end[:2]==[4260,35] and end[2]>0 and end[5]==0
