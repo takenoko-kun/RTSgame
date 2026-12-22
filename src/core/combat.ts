@@ -41,8 +41,21 @@ export class Combat {
  step(dt:number){if(!Number.isFinite(dt)||dt<=0)return;
  this.gridActive=false;try{let needsGrid=this.aiTime+dt>=.5;if(!needsGrid)for(const [id,f] of this.fighters)if(f.damage>0&&f.remaining<=dt&&!this.orders.has(id)&&this.stances.get(id)!=='passive'&&this.world.positions.has(id)){needsGrid=true;break;}if(!needsGrid)for(const s of this.shots.values())if(s.arc&&s.arc.elapsed+dt>=s.arc.duration){needsGrid=true;break;}if(needsGrid){this.rebuildGrid();this.gridActive=true;}this.chaseEnemies(dt);
  for(const [id,f] of this.fighters){const p=this.world.positions.get(id);if(!p){this.fighters.delete(id);continue;}if(f.shield){const s=f.shield,available=Math.max(0,dt-s.delay);s.delay=Math.max(0,s.delay-dt);s.value=Math.min(s.capacity,s.value+available*s.capacity*.1);}f.remaining=Math.max(0,f.remaining-dt);if(f.remaining>0||f.damage===0||(this.stances.get(id)==='passive'&&!this.orders.has(id)))continue;
- let target:Entity|undefined,best=f.range*f.range;const order=this.orders.get(id);const airborne=this.world.flying.has(id);
- for(const [other,g] of this.candidates(p,f.range,order)){if(g.team===f.team||g.hp<=0||(order!==undefined&&order!==other))continue;const q=this.world.positions.get(other);if(!q)continue;const dx=q.x-p.x,dz=q.z-p.z,d=dx*dx+dz*dz;if(d<=best&&this.canHit(f,other)&&(f.artillery||airborne||this.world.flying.has(other)||this.world.segment(p,q,0))){target=other;best=d;}}
+ let target:Entity|undefined,best=f.range*f.range;
+ let order=this.orders.get(id);
+ const airborne=this.world.flying.has(id);
+ // Shoot through the defending line without replacing the HQ march order.
+ let defendingTeam:number|undefined;
+ if(order!==undefined&&f.team>=3){
+   const hq=this.fighters.get(order),q=this.world.positions.get(order);
+   if(hq&&hq.team>=3&&hq.armor==='structure'&&q&&(q.x-p.x)**2+(q.z-p.z)**2>best){
+     defendingTeam=hq.team;
+     order=undefined;
+   }
+ }
+ for(const [other,g] of this.candidates(p,f.range,order)){
+   if(defendingTeam!==undefined&&(g.team!==defendingTeam||g.damage<=0))continue;
+   if(g.team===f.team||g.hp<=0||(order!==undefined&&order!==other))continue;const q=this.world.positions.get(other);if(!q)continue;const dx=q.x-p.x,dz=q.z-p.z,d=dx*dx+dz*dz;if(d<=best&&this.canHit(f,other)&&(f.artillery||airborne||this.world.flying.has(other)||this.world.segment(p,q,0))){target=other;best=d;}}
  if(target!==undefined){this.aim.set(id,target);const shot:Shot={id:this.next++,source:id,target,team:f.team,damage:f.damage,speed:f.projectileSpeed,weapon:f.weapon,position:{...p}};if(f.artillery){const end={...this.world.positions.get(target)!};shot.arc={start:{...p},end,elapsed:0,duration:Math.max(.5,Math.hypot(end.x-p.x,end.z-p.z)/f.projectileSpeed)};}this.shots.set(shot.id,shot);this.onFire(shot);f.remaining=f.cooldown;}
  }
  const advanceShots=()=>{for(const [id,s] of this.shots){if(s.arc){const a=s.arc;a.elapsed+=dt;const t=Math.min(1,a.elapsed/a.duration);s.position.x=a.start.x+(a.end.x-a.start.x)*t;s.position.z=a.start.z+(a.end.z-a.start.z)*t;s.height=1+Math.sin(t*Math.PI)*8;if(t>=1){this.shots.delete(id);this.world.invalidateObstacleGrid();this.onImpact(a.end,s);for(const [n,g] of this.candidates(a.end,4)){const p=this.world.positions.get(n);if(g.team!==s.team&&p&&(p.x-a.end.x)**2+(p.z-a.end.z)**2<=16)this.damageUnit(s.source,n,s.damage*matchup(s.weapon??'shell',this.armor(n)),s.team);}}continue;}const q=this.world.positions.get(s.target),f=this.fighters.get(s.target);if(!q||!f||f.team===s.team){this.shots.delete(id);continue;}const dx=q.x-s.position.x,dz=q.z-s.position.z,d2=dx*dx+dz*dz,travel=s.speed*dt;const arrived=d2<=travel*travel;const scale=arrived?1:travel/Math.sqrt(d2);const next=arrived?{x:q.x,z:q.z}:{x:s.position.x+dx*scale,z:s.position.z+dz*scale};if(!this.world.flying.has(s.source)&&!this.world.flying.has(s.target)&&!this.world.segment(s.position,next,0)){this.shots.delete(id);continue;}s.position.x=next.x;s.position.z=next.z;if(arrived){this.world.invalidateObstacleGrid();this.onImpact({...q},s);this.shots.delete(id);this.damageUnit(s.source,s.target,s.damage*matchup(s.weapon,this.armor(s.target)),s.team);}}};

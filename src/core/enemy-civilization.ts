@@ -118,16 +118,18 @@ export class EnemyCivilizations {
          const d=(a.position.x-b.position.x)**2+(a.position.z-b.position.z)**2;
          if(d<=best){best=d;rival=b;}
        }
+       let remaining=2;
        if(best>91**2){
          const age=a.isolatedCycles=Math.min(18,(a.isolatedCycles??0)+cycles);
          // Expand search in stages, keeping two defenders at home.
          if(age<6||best>(age<12?192:age<18?288:384)**2)continue;
-         if([...a.units].filter(this.alive).length<4)continue;
+         const strength=[...a.units].filter(this.alive).length;
+         if(strength<4)continue;
+         remaining=Math.min(4,strength-2);
        }else a.isolatedCycles=0;
        if(rival?.headquarters===undefined)continue;
        if(best>91**2)a.isolatedCycles=0;
-       // Keep the rest on local defence, including reinforcements.
-       let remaining=2;
+
        for(const id of a.units){
          if(!this.alive(id))continue;
          this.attack(id,rival.headquarters);

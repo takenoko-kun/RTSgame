@@ -121,3 +121,48 @@ it('reroutes a blocked loaded worker without dropping or duplicating cargo',()=>
  }
  expect(job.cargo).toBe(0);
 });
+
+it.each([[4,2],[5,3],[6,4]])('keeps two of %i living units out of the expedition', (strength,count)=>{
+ const sent:number[]=[];
+ const e=new EnemyCivilizations(()=>undefined,id=>id!==99,(id)=>sent.push(id));
+ e.register('a',{x:0,z:0});e.register('b',{x:181,z:0});
+ const a=e.bases.get('a')!;
+ a.headquarters=10;e.bases.get('b')!.headquarters=20;
+ a.units=new Set([99,...Array.from({length:strength},(_,i)=>i+1)]);
+ e.stepWars(180);
+ expect(sent).toEqual(Array.from({length:count},(_,i)=>i+1));
+});
+
+import {Combat} from '../src/core/combat';
+
+it('fires at armed defenders en route, keeps the objective and prioritizes it in range',()=>{
+ const w=new World(),c=new Combat(w);
+ function unit(team:number,x:number,damage:number,hq=false){
+   const id=w.spawn({x,z:0},0);
+   c.register(id,{team,maxHp:500,damage,range:10,cooldown:1,projectileSpeed:30,armor:hq?'structure':'light'});
+   return id;
+ }
+ const attacker=unit(3,0,20),hq=unit(4,20,0,true),guard=unit(4,8,10);
+ unit(1,1,10);unit(5,2,10);unit(4,3,0);
+ c.attack(attacker,hq);
+ const aim=()=>[...c.shots.values()].find(s=>s.source===attacker)?.target;
+ c.step(.01);
+ expect(aim()).toBe(guard);
+ expect(c.orders.get(attacker)).toBe(hq);
+ w.positions.get(attacker)!.x=11;
+ c.shots.clear();c.fighters.get(attacker)!.remaining=0;
+ c.step(.01);
+ expect(aim()).toBe(hq);
+});
+
+it('never redirects explicit player orders toward defenders',()=>{
+ const w=new World(),c=new Combat(w);
+ const ids=[0,6,20].map((x,i)=>{
+   const id=w.spawn({x,z:0},0);
+   c.register(id,{team:i?3:1,maxHp:100,damage:i===2?0:10,range:10,cooldown:1,projectileSpeed:20,armor:i===2?'structure':'light'});
+   return id;
+ });
+ c.attack(ids[0],ids[2]);c.step(.01);
+ expect([...c.shots.values()].some(s=>s.source===ids[0])).toBe(false);
+ expect(c.orders.get(ids[0])).toBe(ids[2]);
+});
