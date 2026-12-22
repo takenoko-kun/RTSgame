@@ -1,11 +1,31 @@
 export type Raider='light'|'heavy';
+export function raidCount(fighters:ReadonlyMap<number,{team:number}>,sites:Iterable<{guardians:number[]}>){
+ const guards=new Set<number>();
+ for(const site of sites)for(const id of site.guardians)guards.add(id);
+ let count=0;
+ for(const [id,f] of fighters)if(f.team===2&&!guards.has(id))count++;
+ return count;
+}
+
+type RaidState={remaining:number;wave:number;pending:Raider[]};
+export function readRaidState(value:unknown):RaidState|undefined{
+ if(!value||typeof value!=='object'||Array.isArray(value))return;
+ const r=value as Partial<RaidState>;
+ if(Object.keys(r).length===0)return {remaining:120,wave:0,pending:[]};
+ if(typeof r.wave!=='number'||!Number.isSafeInteger(r.wave)||r.wave<0||
+    typeof r.remaining!=='number'||!Number.isFinite(r.remaining)||r.remaining<0||
+    !Array.isArray(r.pending)||r.pending.length>8)return;
+ for(const kind of r.pending)if(kind!=='light'&&kind!=='heavy')return;
+ return {wave:r.wave,remaining:r.remaining,pending:[...r.pending]};
+}
+
 export class Raids {
  frequency=1;
  remaining=120;wave=0;pending:Raider[]=[];
  constructor(readonly spawn:(kind:Raider)=>boolean,readonly friendlyCount:()=>number,readonly enemyCount:()=>number){}
  step(dt:number){if(!Number.isFinite(dt)||dt<=0)return;
  if(this.pending.length){if(this.enemyCount()<20&&this.spawn(this.pending[0]))this.pending.shift();return;}
- this.remaining=Math.max(0,this.remaining-dt*this.frequency);if(this.remaining>0)return;
+ this.remaining=Math.max(0,this.remaining-dt*this.frequency);if(this.remaining>1e-9)return;
  if(this.enemyCount()>=12){this.remaining=30;return;}
  const strength=Math.min(8,Math.max(1,Math.floor(this.friendlyCount()/3)),2+Math.floor(this.wave/2));
  this.wave++;this.pending=Array.from({length:strength},(_,i)=>this.wave>=3&&i%3===2?'heavy':'light');this.remaining=120;

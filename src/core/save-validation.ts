@@ -1,3 +1,4 @@
+import {readRaidState} from './raids';
 import {validDifficulty} from './difficulty';
 import {isCivilization,movementProfile,type Civilization} from './civilizations';
 import type {Kind} from '../render/machines';
@@ -10,6 +11,10 @@ export function validSnapshot(value:unknown):boolean{
  if(!object(p.stock)||!['mineral','energy','rare','components'].every(k=>finite(p.stock && (p.stock as Record<string,unknown>)[k])&&Number((p.stock as Record<string,unknown>)[k])>=0))return false;
  if(!Array.isArray(p.deposits)||!Array.isArray(p.unitKinds)||!(p.positions instanceof Map)||!(p.fighters instanceof Map)||!(p.motions instanceof Map)||!(p.radii instanceof Map)||!(p.sites instanceof Map)||!(p.explored instanceof Set))return false;
  for(const k of ['stances','attackOrders','workers','powerPriorities','production','individuals','loadouts','squads','orders','ruins','enemyBases','baseNames','remains','retreat','scouts','bosses'])if(!(p[k] instanceof Map))return false;
+ if(!(p.ruins instanceof Map))return false;
+ for(const site of p.ruins.values()){
+   if(!Array.isArray(site?.guardians)||site.guardians.some((id:unknown)=>!Number.isSafeInteger(id)||Number(id)<=0))return false;
+ }
  const depositIds=new Set<number>();
  for(const d of p.deposits){
    if(!d||!Number.isSafeInteger(d.id)||d.id<=0||depositIds.has(d.id)||
@@ -37,7 +42,7 @@ export function validSnapshot(value:unknown):boolean{
      assigned.add(id);
    }
  }
- if(!(p.generatedChunks instanceof Set)||!object(p.priorities)||!object(p.headquarters)||!object(p.raids)||!object(p.camera)||!['x','z','yaw','zoom'].every(k=>finite((p.camera as Record<string,unknown>)[k]))||Number(p.camera.zoom)<=0)return false;
+ if(!(p.generatedChunks instanceof Set)||!object(p.priorities)||!object(p.headquarters)||!readRaidState(p.raids)||!object(p.camera)||!['x','z','yaw','zoom'].every(k=>finite((p.camera as Record<string,unknown>)[k]))||Number(p.camera.zoom)<=0)return false;
  if(!object(p.research)||!object(p.research.levels)||!['military','economy','building','support'].every(k=>Number.isSafeInteger((p.research as {levels:Record<string,number>}).levels[k])&&(p.research as {levels:Record<string,number>}).levels[k]>=0))return false;
  if(p.sharedGrowth!==undefined){if(!(p.sharedGrowth instanceof Map))return false;for(const [k,g] of p.sharedGrowth)if(typeof k!=='string'||!object(g)||!Number.isSafeInteger(g.level)||Number(g.level)<1||!finite(g.xp)||g.xp<0)return false;}
  if(p.headquarters.hp!==undefined||p.headquarters.maxHp!==undefined){const h=p.headquarters;if(!finite(h.hp)||!finite(h.maxHp)||h.maxHp<=0||h.hp<0||h.hp>h.maxHp)return false;}

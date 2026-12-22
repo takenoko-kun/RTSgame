@@ -62,3 +62,19 @@ it('round trips an expedition waypoint and rejects broken navigation state',()=>
    expect(validSnapshot(p)).toBe(false);
  }
 });
+
+it('rejects broken pending raids before loading the war snapshot',()=>{
+ const p=fixture('machine');
+ const raids={wave:1,remaining:120,pending:['light']};
+ expect(validSnapshot({...p,raids})).toBe(true);
+ for(const patch of [{wave:Infinity},{remaining:-1},{pending:[null]},{pending:'light'}]){
+   expect(validSnapshot({...p,raids:{...raids,...patch}})).toBe(false);
+ }
+});
+
+it('checks ruin guard identifiers used by the raid limit',()=>{
+ const p=fixture('machine');
+ for(const guardians of [null,{},[NaN],[0],[-1]]){
+   expect(validSnapshot({...p,ruins:new Map([['x',{guardians}]])})).toBe(false);
+ }
+});
