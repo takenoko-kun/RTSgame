@@ -9,7 +9,7 @@ import {Reinforcement} from './core/reinforcement';
 import {Squads} from './core/squads';
 import {Orders} from './core/orders';
 import {EnemyCivilizations} from './core/enemy-civilization';
-import {Raids,raidCount,raiderIds,readRaidState} from './core/raids';
+import {Raids,raidPopulation,raidCount,raiderIds,readRaidState} from './core/raids';
 import {applyGrowth} from './core/growth-stats';
 import {Research,technologies,type Branch} from './core/research';
 import {Recovery} from './core/recovery';
@@ -164,7 +164,11 @@ enemyCivilizations.onFall=(base,occupied,released)=>{
 };
 construction.canClaim=p=>fog.state(p.x,p.z)>0&&![...enemyCivilizations.bases.values()].some(b=>enemyCivilizations.controls(b)&&Math.hypot(p.x-b.position.x,p.z-b.position.z)<35)&&![...combat.fighters].some(([id,f])=>{const q=world.positions.get(id);return f.team!==1&&q&&Math.hypot(p.x-q.x,p.z-q.z)<20;});
 function syncEnemyBases(){for(const b of enemyCivilizations.bases.values()){if(b.destroyed||b.headquarters!==undefined)continue;const p=b.position,r=3.9;if(!world.clear(p,r)||[...world.positions].some(([id,q])=>Math.hypot(q.x-p.x,q.z-p.z)<r+world.radii.get(id)!))continue;const id=world.spawn(p,0,r);combat.register(id,{team:enemyCivilizations.factionId(b.key),armor:'structure',maxHp:1000,damage:0,range:0,cooldown:1,projectileSpeed:1});rescaleEnemy(combat.fighters.get(id)!,difficultyPresets.normal,difficulty);const g=enemyHQModel(enemyCivilizations.factionId(b.key));g.position.set(p.x,0,p.z);g.userData.entity=id;g.userData.team=enemyCivilizations.factionId(b.key);g.userData.kind='enemyHQ';g.userData.label=enemyLabel(g.userData.team);g.userData.scale=1;g.userData.wheels=[];const ring=new THREE.Group();ring.name='selection';ring.visible=false;g.add(ring);const hp=new THREE.Group();hp.name='hpBar';hp.position.y=5;const fill=new THREE.Mesh(new THREE.PlaneGeometry(1.7,.15),new THREE.MeshBasicMaterial({color:0xe87562,depthTest:false}));fill.userData.ownedGeometry=true;fill.userData.ownedMaterial=true;hp.add(fill);g.add(hp);g.userData.hpBar=hp;g.userData.hpFill=fill;scene.add(g);meshes.set(id,g);b.headquarters=id;}}
-const raids=new Raids(kind=>{const r=stats[kind].radius;for(const z of [-24,-18,-30,24,30])for(const x of [40,-40,34,-34]){if(!world.clear({x,z},r)||[...world.positions].some(([id,p])=>Math.hypot(p.x-x,p.z-z)<r+world.radii.get(id)!+.2))continue;const id=spawnUnit({kind,x,z,team:2});world.move(id,{x:0,z:-4});return true;}return false;},()=>facilities.population,()=>raidCount(combat.fighters,ruins.sites.values()));
+const raids=new Raids(kind=>{const r=stats[kind].radius;for(const z of [-24,-18,-30,24,30])for(const x of [40,-40,34,-34]){if(!world.clear({x,z},r)||[...world.positions].some(([id,p])=>Math.hypot(p.x-x,p.z-z)<r+world.radii.get(id)!+.2))continue;const id=spawnUnit({kind,x,z,team:2});world.move(id,{x:0,z:-4});return true;}return false;},()=>{
+ const sites=facilities.completed,power=facilities.efficiencySnapshot(sites);
+ const turrets=sites.filter(site=>site.kind==='turret'&&(power.get(site.id)??0)>0).length;
+ return raidPopulation(combat.fighters,economy.jobs,turrets);
+},()=>raidCount(combat.fighters,ruins.sites.values()));
 const research=new Research(facilities);
 const production=new Production(facilities,(kind,p,order)=>{const r=stats[kind].radius;for(let i=0;i<16;i++){const a=i*Math.PI/8,k=(2+r+.8)/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)));const x=p.x+Math.cos(a)*k,z=p.z+Math.sin(a)*k;if(!world.clear({x,z},r))continue;if([...world.positions].some(([id,q])=>Math.hypot(q.x-x,q.z-z)<r+world.radii.get(id)!))continue;const id=spawnUnit({kind,x,z});if(order?.squad!==undefined)squads.groups.get(order.squad)?.members.add(id);if(order?.rally){economy.manual(id);combat.clearOrder(id);world.move(id,order.rally);}return true;}return false;});
 const reinforcement=new Reinforcement(squads,production,id=>meshes.get(id)?.userData.kind);

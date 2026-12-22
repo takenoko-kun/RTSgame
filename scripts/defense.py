@@ -33,11 +33,12 @@ window.trial={world,combat,economy,enemyCivilizations,raids,siege,construction,p
     }""",[dx,dz])
     tick="""([mode,seconds])=>{
       const {world:w,combat:c,economy:m,raids:r,siege:s,enemyCivilizations:e,construction:b,production:p,defense:d,facilities:f}=trial;
-      if(mode.endsWith("-old")){m.threats=undefined;mode=mode.slice(0,-4)}
+      if(mode.endsWith("-population")){r.friendlyCount=()=>f.population;mode=mode.slice(0,-11)}
+      if(mode.endsWith("-old")){r.friendlyCount=()=>f.population;m.threats=undefined;mode=mode.slice(0,-4)}
       const dt=1/30,plan=[['turret',...(mode==='mine'?[6,-6]:[6,2])],['factory',-8,6],['generator',-8,14]];
       if(mode==="pair"){plan.push(["turret",-6,-4]);mode="build"}
       let site,queued=false,shots=false,peak=f.population;
-      const log=[],losses=[],damage=c.onDamage;
+      const waves=[],log=[],losses=[],damage=c.onDamage;
       let time=0;
       c.onDamage=(a,id,h,t)=>{
         if(m.jobs.has(id)&&c.fighters.get(id)?.hp===0){
@@ -66,21 +67,32 @@ window.trial={world,combat,economy,enemyCivilizations,raids,siege,construction,p
           const source=[...c.fighters].find(([,u])=>u.team===2)[0];
           for(const [id,u] of c.fighters)if(u.team===1)c.damageUnit(source,id,1e6);
         }
-        time=Math.floor(n/30);w.step(dt);m.step(dt);r.step(dt);e.step(dt);b.step(dt);f.sync();p.step(dt);
+        time=Math.floor(n/30);w.step(dt);m.step(dt);const prev=r.wave;r.step(dt);
+        if(prev!==r.wave){
+          const armed=[...c.fighters.values()].filter(u=>u.team===1&&u.hp>0&&u.damage>0).length;
+          waves.push([r.wave,m.jobs.size,armed,f.population,r.pending.length,s.headquarters.hp]);
+        }
+        e.step(dt);b.step(dt);f.sync();p.step(dt);
         d.step(dt);c.step(dt);s.step(dt);shots ||= d.angles.size>0;
         peak=Math.max(peak,f.population);
         if(n%1800===1799||!s.headquarters.hp)log.push([(n+1)/30,r.wave,s.headquarters.hp,f.population,m.stock.mineral,r.enemyCount()]);
         if(!s.headquarters.hp)break;
       }
-      return {losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+      return {waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
     }"""
     mode=os.getenv('MODE','build')
-    assert mode in ("build","bare","loss","mine","build-old","mine-old","pair")
-    result=page.evaluate(tick,[mode,660 if mode!='loss' else 475])
+    assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","bare-population","build-population","pair-population")
+    seconds=int(os.getenv('SECONDS_GAME','1020')) if mode!='loss' else 475
+    result=page.evaluate(tick,[mode,seconds])
     print(seed,mode,result,flush=True)
-    if mode=="bare":
-        assert result["log"][-1][1]>=3
-    if mode=='build':
+    if mode=="bare" and seconds>=480:
+        assert any(row[0]==480 and row[2]>0 and row[5]==0 for row in result["log"]),result
+    if mode in ("build","pair") and seconds==1020:
+        assert result["log"][-1][1:3]==[8,1000] and result["log"][-1][5]==0
+        assert all(row[5]==0 for row in result["log"] if row[0] in (780,900,1020))
+        assert result["workers"]>=4 and result["shots"] and result["queued"] and not result["q"]
+        assert result["sites"].count("turret")== (2 if mode=="pair" else 1)
+    if mode=="build" and seconds==660:
         assert page.evaluate("trial.raids.wave===5 && trial.siege.headquarters.hp===1000 && trial.raids.enemyCount()===0")
         assert result['workers']>=4
         assert result['queued'] and result['q']==0 and result['shots'] and result['log'][-1][1]==5

@@ -1,4 +1,4 @@
-import {it,expect} from 'vitest';import {Raids} from '../src/core/raids';
+import {describe,it,expect} from 'vitest';import {Raids,raidPopulation} from '../src/core/raids';
 it('waits for interval and scales conservatively after losses',()=>{let n=0;const r=new Raids(()=>{n++;return true;},()=>3,()=>0);r.step(119);expect(r.wave).toBe(0);r.step(1);expect(r.pending).toHaveLength(1);r.step(.1);expect(n).toBe(1);expect(r.remaining).toBe(120);});
 
 import {raidCount,readRaidState} from '../src/core/raids';
@@ -40,4 +40,47 @@ it('restores only raid data and keeps difficulty and callbacks local',()=>{
  for(const patch of [{wave:-1},{wave:1.5},{remaining:NaN},{remaining:-1},{pending:['boss']},{pending:Array(9).fill('light')}]){
    expect(readRaidState({...state,...patch})).toBeUndefined();
  }
+});
+
+describe('raid population',()=>{
+ function roster(workers:number,armed:number,turrets=0){
+  const fighters=new Map<number,{team:number;hp:number;damage:number}>();
+  const jobs=new Map<number,unknown>();
+  for(let i=0;i<workers+armed;i++){
+   fighters.set(i,{team:1,hp:1,damage:i<workers?0:10});
+   if(i<workers)jobs.set(i,{});
+  }
+  fighters.set(-1,{team:2,hp:1,damage:10});
+  fighters.set(-2,{team:4,hp:1,damage:10});
+  fighters.set(-3,{team:1,hp:0,damage:10});
+  fighters.set(-4,{team:1,hp:1,damage:0});
+  return raidPopulation(fighters,jobs,turrets);
+ }
+ it('limits economic and turret contributions, excluding dead, hostile and unarmed support units',()=>{
+  expect(roster(0,0)).toBe(0);
+  expect(roster(2,1)).toBe(1);
+  expect(roster(3,1)).toBe(2);
+  expect(roster(6,1)).toBe(3);
+  expect(roster(60,1,20)).toBe(4);
+  expect(roster(6,2,2)).toBe(roster(6,2,1));
+  expect(roster(0,9)).toBe(9);
+ });
+ it('uses live strength only when scheduling and preserves saved pending units',()=>{
+  let population=roster(6,2);
+  const r=new Raids(()=>true,()=>population,()=>0);
+  r.step(120);expect(r.pending).toEqual(['light']);
+  r.step(.1);population=roster(6,3,1);
+  r.step(120);expect(r.pending).toEqual(['light','light']);
+  population=0;
+  const loaded=new Raids(()=>true,()=>population,()=>0);
+  Object.assign(loaded,readRaidState(r));
+  loaded.step(.1);loaded.step(.1);
+  loaded.step(120);expect(loaded.pending).toEqual(['light']);
+ });
+ it('retains late heavy units and the upper bound for large armies',()=>{
+  const r=new Raids(()=>true,()=>roster(30,100),()=>0);
+  r.wave=16;r.step(120);
+  expect(r.pending).toHaveLength(8);
+  expect(r.pending.filter(k=>k==='heavy')).toHaveLength(2);
+ });
 });

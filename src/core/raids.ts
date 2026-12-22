@@ -23,6 +23,21 @@ export function readRaidState(value:unknown):RaidState|undefined{
  return {wave:r.wave,remaining:r.remaining,pending:[...r.pending]};
 }
 
+// Workers reflect economic growth but cannot defend a base by themselves.
+export function raidPopulation(
+ fighters:ReadonlyMap<number,{team:number;hp:number;damage:number}>,
+ workers:ReadonlyMap<number,unknown>,
+ poweredTurrets:number
+){
+ let armed=0,miners=0;
+ for(const [id,f] of fighters){
+  if(f.team!==1||f.hp<=0)continue;
+  if(workers.has(id))miners++;
+  else if(f.damage>0)armed++;
+ }
+ return armed+Math.min(2,Math.floor(miners/3))+Math.min(1,poweredTurrets);
+}
+
 export class Raids {
  frequency=1;
  remaining=120;wave=0;pending:Raider[]=[];
