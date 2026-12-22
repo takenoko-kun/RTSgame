@@ -95,8 +95,10 @@ export class World {
    const p={x:origin.x+x*size,z:origin.z+z*size};if(!this.segment(start,p,r))continue;
    const k=key(p),g=dist(start,p);open.push({key:k,p,g,f:g+dist(p,goal),seq:sequence++});records.set(k,{p,g});
   }
+  // Bound failed searches on large maps, allowing longer routes a larger budget.
+  const budget=shift?2048:Math.max(8192,Math.ceil(dist(start,goal)/size)*16);
   while(open.size){
-   if(shift&&records.size>2048)return null;
+   if(records.size>budget)return null;
    const node=open.pop()!;const best=node.key;if(node.g!==records.get(best)?.g)continue;
    if(this.segment(node.p,goal,r)){const path=[{...goal}];let k:number|string|undefined=best;while(k!==undefined){const record:{p:Position;g:number;parent?:number|string}=records.get(k)!;path.push(record.p);k=record.parent;}return path.reverse();}
    for(const [dx,dz] of neighbors){

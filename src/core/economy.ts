@@ -56,7 +56,8 @@ export class Economy {
  private scan=0;
  private flightProgress=new WeakMap<Job,Position>();
  // Reconsider renewable assignments only between loads. Leave part of the crew on energy.
- private resupply(id:Entity,pos:Position,j:Job){
+ private trips=new WeakMap<Job,{deposit:number,best:number,elapsed:number}>();
+ private resupply(id:Entity,pos:Position,j:Job,blocked?:number){
   if(this.stock.mineral>=150)return;
   if(!this.priorities.mineral||this.priorities.mineral<Math.max(this.priorities.energy,this.priorities.rare))return;
   if(!this.deposits.some(d=>d.kind==='mineral'&&!d.renewable&&d.remaining<=0))return;
@@ -64,16 +65,22 @@ export class Economy {
   for(const job of this.jobs.values()){
    if(!job.auto)continue;
    active++;
-   if(this.deposits.some(d=>d.id===job.deposit&&d.kind==='mineral'&&d.remaining>0))miners++;
+   if(job!==j&&this.deposits.some(d=>d.id===job.deposit&&d.kind==='mineral'&&d.remaining>0))miners++;
   }
   if(miners>=Math.min(2,Math.ceil(active/3)))return;
   const dock=this.nearestDock(pos),radius=this.world.radii.get(id)!;
-  const candidates=this.deposits.filter(d=>d.kind==='mineral'&&d.remaining>0&&distance(d.position,dock)<=128&&this.canMine(d));
+  const candidates=this.deposits.filter(d=>d.id!==blocked&&d.kind==='mineral'&&d.remaining>0&&distance(d.position,dock)<=128&&this.canMine(d));
   candidates.sort((a,b)=>distance(a.position,dock)-distance(b.position,dock));
-  for(const d of candidates){
+  for(const side of [false,true])for(const d of candidates){
    const a=Math.atan2(pos.z-d.position.z,pos.x-d.position.x);
-   const goal={x:d.position.x+2.4*Math.cos(a),z:d.position.z+2.4*Math.sin(a)};
-   if(!this.world.clear(goal,radius)||!this.world.route(pos,goal,radius))continue;
+   // Check the same approach ring used for gathering before skipping a deposit.
+   let reachable=false;
+   for(let i=side?1:0;i<(side?12:1);i++){
+    const angle=a+i*Math.PI/6;
+    const goal={x:d.position.x+2.4*Math.cos(angle),z:d.position.z+2.4*Math.sin(angle)};
+    if(this.world.clear(goal,radius)&&this.world.route(pos,goal,radius)){reachable=true;break;}
+   }
+   if(!reachable)continue;
    j.deposit=d.id;j.timer=0;
    const m=this.world.motions.get(id)!;m.target=null;m.path=[];
    this.progress.delete(j);
@@ -179,16 +186,29 @@ export class Economy {
    if(j.cargo>0&&j.phase!=='gather'){j.phase='return';if(this.approach(id,this.nearestDock(pos),3.5,dt)){this.stock[j.kind]+=j.cargo;this.onDelivery(id,j.cargo);j.cargo=0;j.phase='idle';const m=this.world.motions.get(id)!;m.target=null;m.path=[];
     if(j.kind==='energy'&&j.auto)this.resupply(id,pos,j);}continue;}
    let d=this.deposits.find(d=>d.id===j.deposit&&(d.renewable||d.remaining>0));
-   if(d&&!this.canMine(d)){
+   const stale=!d&&j.deposit!==null&&this.world.motions.get(id)?.target&&
+     this.deposits.some(old=>old.id===j.deposit&&distance(old.position,this.dock)>30);
+   if(stale||(d&&!this.canMine(d))){
      const motion=this.world.motions.get(id);
      if(motion){motion.target=null;motion.path=[];}
+     this.progress.delete(j);
      j.deposit=null;j.timer=0;d=undefined;
    }
    if(!d)d=this.resupply(id,pos,j);
    if(!d){d=this.deposits.filter(d=>(d.renewable||d.remaining>0)&&this.priorities[d.kind]>0&&this.canMine(d)).sort((a,b)=>this.priorities[b.kind]-this.priorities[a.kind]||distance(pos,a.position)-distance(pos,b.position))[0];j.deposit=d?.id??null;j.timer=0;}
    if(!d){j.phase='idle';continue;}
+   // Sidesteps alone can loop around a congested passage without getting closer.
+   if(d.kind==='mineral'&&distance(d.position,this.dock)>30&&j.cargo===0){
+    const gap=distance(pos,d.position);
+    const trip=this.trips.get(j);
+    if(!trip||trip.deposit!==d.id||gap<trip.best-2)this.trips.set(j,{deposit:d.id,best:gap,elapsed:0});
+    else if((trip.elapsed+=dt)>=30&&gap>3){
+     this.trips.delete(j);
+     d=this.resupply(id,pos,j,d.id)??d;
+    }
+   }
    j.phase='travel';if(!this.approach(id,d.position,3,dt))continue;
-   const m=this.world.motions.get(id)!;m.target=null;m.path=[];j.phase='gather';j.timer+=dt*this.researchBonus;
+   const m=this.world.motions.get(id)!;m.target=null;m.path=[];this.trips.delete(j);j.phase='gather';j.timer+=dt*this.researchBonus;
    if(j.timer>=2){j.timer=0;const amount=d.renewable?10:Math.min(10,d.remaining);if(!d.renewable)d.remaining-=amount;j.cargo=amount;j.kind=d.kind;j.phase='return';}
   }
  }

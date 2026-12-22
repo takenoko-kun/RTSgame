@@ -99,3 +99,39 @@ it('avoids sending an energy crew away at sufficient stock and restarts when low
  for(let i=0;i<50;i++){w.step(.05);e.step(.05);}
  expect(j.deposit).toBe(3);
 });
+
+it('uses a side approach when a rock obstructs the near edge of a mineral field',()=>{
+ const {e,w,j}=field();
+ w.addObstacle({x:19.6,z:0,halfX:.3,halfZ:.3});
+ e.step(.05);
+ expect(j.deposit).toBe(3);
+ for(let i=0;i<400;i++){w.step(.05);e.step(.05);}
+ expect(e.stock.mineral).toBeGreaterThan(100);
+});
+
+it('discards a stale outbound route when another miner empties the field',()=>{
+ const {e,w,j,id,deposits}=field();
+ deposits[2].position.x=42;
+ e.assign(id,3);e.step(.05);
+ expect(w.motions.get(id)?.target).toBeTruthy();
+ deposits[2].remaining=0;
+ deposits[1].position={x:-10,z:0};
+ e.step(.05);
+ expect(j.deposit).toBe(2);
+ expect(w.motions.get(id)!.target!.x).toBeLessThan(0);
+ expect(j.phase).toBe("travel");
+});
+
+it('switches a stalled distant miner without deducting any ore before pickup',()=>{
+ const {e,id,j,deposits}=field();
+ deposits[2].position.x=45;
+ deposits.push({id:5,kind:'mineral',position:{x:-42,z:0},remaining:50,renewable:false});
+ e.assign(id,3);
+ // No world.step: simulate a worker stuck in traffic.
+ for(let i=0;i<29;i++)e.step(1);
+ expect(j.deposit).toBe(3);
+ for(let i=0;i<3;i++)e.step(1);
+ expect(j.deposit).toBe(5);
+ expect(deposits[2].remaining).toBe(25);
+ expect(e.stock.mineral).toBe(100);
+});

@@ -77,7 +77,7 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         assert not errors,errors
         browser.close()
         sys.exit(0)
-    tick="""([mode,seconds])=>{
+    tick="""([mode,seconds,guardLimit])=>{
       const {world:w,combat:c,economy:m,raids:r,siege:s,enemyCivilizations:e,construction:b,production:p,defense:d,facilities:f}=trial;
       if(mode==="escape"){m.resupply=()=>undefined;mode="late"}
       if(mode.endsWith("-population")){r.friendlyCount=()=>f.population;mode=mode.slice(0,-11)}
@@ -104,7 +104,7 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         if(m.jobs.get(id).kind==='mineral'){mined+=amount;if(sources.get(id)!==1)external+=amount;sources.delete(id);if(exhausted!==null)after+=amount}
         delivery(id,amount);
       };
-      const waves=[],log=[],losses=[],damage=c.onDamage;
+      const ledger=[],waves=[],log=[],losses=[],damage=c.onDamage;
       let time=0;
       c.onDamage=(a,id,h,t)=>{
         if(m.jobs.has(id)&&c.fighters.get(id)?.hp===0){
@@ -137,7 +137,7 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
                 const lights=[...c.fighters.keys()].filter(id=>c.fighters.get(id).team===1&&meshes.get(id)?.userData.kind==='light');
                 const assigned=lights.filter(id=>c.stances.get(id)==='escort');
                 for(const id of lights){
-                  if(assigned.length>=2)break;
+                  if(assigned.length>=guardLimit)break;
                   if(!assigned.includes(id)){
                     c.setStance(id,'escort');assigned.push(id);
                   }
@@ -171,18 +171,23 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         }
         d.step(dt);c.step(dt);s.step(dt);shots ||= d.angles.size>0;
         peak=Math.max(peak,f.population);
+        if(n%1800===1799||!s.headquarters.hp)ledger.push([(n+1)/30,mined,spent,m.stock.mineral,m.jobs.size,losses.length]);
         if(n%1800===1799||!s.headquarters.hp)log.push([(n+1)/30,r.wave,s.headquarters.hp,f.population,m.stock.mineral,r.enemyCount()]);
         if(!s.headquarters.hp)break;
       }
       const mines=m.deposits.filter(v=>v.kind==='mineral'&&v.remaining&&m.canMine(v)).map(v=>[v.id,Math.round(v.position.x),Math.round(v.position.z),v.remaining]).sort((a,b)=>Math.hypot(a[1],a[2])-Math.hypot(b[1],b[2])).slice(0,3);
-      return {guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+      return {ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
     }"""
     mode=os.getenv('MODE','build')
     assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","mixed","late","escape","managed","guarded","bare-population","build-population","pair-population")
     seconds=int(os.getenv('SECONDS_GAME','1500' if mode in ("escape","managed","guarded") else '1260' if mode in ('mixed','late') else '1020')) if mode!='loss' else 475
-    result=page.evaluate(tick,[mode,seconds])
+    guardLimit=int(os.getenv("GUARD_LIMIT","2"))
+    assert guardLimit in (1,2)
+    result=page.evaluate(tick,[mode,seconds,guardLimit])
     print(seed,mode,result,flush=True)
     assert result["initial"]+result["mined"]-result["spent"]==result["balance"]
+    for _,income,cost,stock,_,_ in result["ledger"]:
+        assert result["initial"]+income-cost==stock and stock>=0
     if mode in ("late","guarded","managed") and seconds==1500:
         assert result["external"]>0 and result["exhausted"] is not None
         if mode=="guarded": assert result["guardSeconds"]>0
