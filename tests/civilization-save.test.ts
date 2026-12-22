@@ -30,3 +30,15 @@ it('rejects corrupt headquarters and growth records and recovers valid backup',(
  }
  expect(canRebuild(NaN,[])).toBe(false);
 });
+
+it('round trips war state and rejects corrupt faction records',()=>{
+  const base={key:'a',position:{x:0,z:0},units:new Set([3]),destroyed:false,
+    mineral:60,workers:3,factories:0,research:0,production:0};
+  const p={...fixture('machine'),warSeconds:29,enemyBases:new Map<string,unknown>([['a',base],
+    ['b',{...base,key:'b',destroyed:true,units:new Set<number>(),occupiedBy:'a',debris:[{x:2,z:1}]}]])};
+  expect(decodeSave(encodeSave(p),validSnapshot)).toEqual(p);
+  for(const patch of [{units:[]},{units:new Set([1])},{mineral:-1},{occupiedBy:'a'},
+    {debris:[null]},{debris:Array(9).fill({x:0,z:0})},{headquarters:3}]){
+    expect(validSnapshot({...p,enemyBases:new Map([['a',{...base,...patch}]])})).toBe(false);
+  }
+});

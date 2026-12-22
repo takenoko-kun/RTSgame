@@ -10,6 +10,24 @@ export function validSnapshot(value:unknown):boolean{
  if(!object(p.stock)||!['mineral','energy','rare','components'].every(k=>finite(p.stock && (p.stock as Record<string,unknown>)[k])&&Number((p.stock as Record<string,unknown>)[k])>=0))return false;
  if(!Array.isArray(p.deposits)||!Array.isArray(p.unitKinds)||!(p.positions instanceof Map)||!(p.fighters instanceof Map)||!(p.motions instanceof Map)||!(p.radii instanceof Map)||!(p.sites instanceof Map)||!(p.explored instanceof Set))return false;
  for(const k of ['stances','attackOrders','workers','powerPriorities','production','individuals','loadouts','squads','orders','ruins','enemyBases','baseNames','remains','retreat','scouts','bosses'])if(!(p[k] instanceof Map))return false;
+ if(!(p.enemyBases instanceof Map))return false;
+ const assigned=new Set<number>();
+ for(const [key,b] of p.enemyBases){
+   if(typeof key!=='string'||!b||b.key!==key||typeof b.destroyed!=='boolean'||
+      !finite(b.position?.x)||!finite(b.position?.z)||!(b.units instanceof Set))return false;
+   for(const field of ['mineral','workers','factories','research','production']){
+     if(!finite(b[field])||b[field]<0)return false;
+   }
+   if(b.occupiedBy!==undefined&&(!b.destroyed||b.occupiedBy===key||!p.enemyBases.has(b.occupiedBy)))return false;
+   if(b.debris!==undefined&&(!Array.isArray(b.debris)||b.debris.length>8||
+      b.debris.some((q:unknown)=>!object(q)||!finite(q.x)||!finite(q.z))))return false;
+   const ids=[...b.units];
+   if(b.headquarters!==undefined)ids.push(b.headquarters);
+   for(const id of ids){
+     if(!Number.isSafeInteger(id)||id<=0||assigned.has(id)||p.fighters.get(id)?.team===1)return false;
+     assigned.add(id);
+   }
+ }
  if(!(p.generatedChunks instanceof Set)||!object(p.priorities)||!object(p.headquarters)||!object(p.raids)||!object(p.camera)||!['x','z','yaw','zoom'].every(k=>finite((p.camera as Record<string,unknown>)[k]))||Number(p.camera.zoom)<=0)return false;
  if(!object(p.research)||!object(p.research.levels)||!['military','economy','building','support'].every(k=>Number.isSafeInteger((p.research as {levels:Record<string,number>}).levels[k])&&(p.research as {levels:Record<string,number>}).levels[k]>=0))return false;
  if(p.sharedGrowth!==undefined){if(!(p.sharedGrowth instanceof Map))return false;for(const [k,g] of p.sharedGrowth)if(typeof k!=='string'||!object(g)||!Number.isSafeInteger(g.level)||Number(g.level)<1||!finite(g.xp)||g.xp<0)return false;}

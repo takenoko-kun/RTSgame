@@ -140,11 +140,11 @@ const enemyCivilizations=new EnemyCivilizations((base,kind)=>{const r=stats[kind
   const p=world.positions.get(target);
   if(p&&fog.state(p.x,p.z)===2)notify('war-'+target,'敵文明同士が交戦中：司令部への攻撃命令','info',p,60);
 });
-enemyCivilizations.onFall=(base,occupied)=>{
+enemyCivilizations.onFall=(base,occupied,released)=>{
   const p=base.position;
   if(fog.state(p.x,p.z)===2)notify('fall-'+base.key,occupied?'敵文明が旧司令部を占領（橙の円）':'敵司令部が陥落','info',p);
-  for(const b of enemyCivilizations.bases.values()){
-    if(b.occupiedBy===base.key&&fog.state(b.position.x,b.position.z)===2)
+  for(const b of released){
+    if(fog.state(b.position.x,b.position.z)===2)
       notify('free-'+b.key,'占領解除：旧司令部周辺','info',b.position);
   }
 };

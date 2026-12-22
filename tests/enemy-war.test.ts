@@ -24,6 +24,7 @@ it('resumes the war clock and resets it for legacy or invalid saves',()=>{
   const after=new EnemyCivilizations(()=>undefined,()=>true,(_,target)=>hits.push(target));
   after.register('a',{x:0,z:0});
   after.register('b',{x:80,z:0});
+  after.bases.get('a')!.headquarters=10;
   after.bases.get('a')!.units.add(1);
   after.bases.get('b')!.headquarters=2;
   after.restoreWarSeconds(before.warSeconds);
@@ -101,4 +102,52 @@ it('rebuilds visible HQ rubble from legacy saves without debris',()=>{
   const {e,b}=front();
   b.destroyed=true;
   expect(e.battlefield(()=>true)).toEqual([{position:b.position,hq:true,occupied:false}]);
+});
+
+import {World} from '../src/core/world';
+import {Combat} from '../src/core/combat';
+
+it('skips unspawned HQs and rejects self conquest',()=>{
+  const {e,a,orders}=front();
+  expect(e.conquer(10,3)).toBe(0);
+  expect(a.destroyed).toBe(false);
+  delete a.headquarters;
+  e.stepWars(30);
+  expect(orders).toEqual([]);
+});
+
+it('resolves rival fire then player intervention using projectile kills',()=>{
+  const w=new World(), combat=new Combat(w);
+  const e=new EnemyCivilizations(()=>undefined,id=>combat.fighters.has(id),(id,t)=>combat.attack(id,t));
+  const spawn=(team:number,x:number,damage:number)=>{
+    const id=w.spawn({x,z:0},0);
+    combat.register(id,{team,maxHp:100,damage,range:10,cooldown:5,projectileSpeed:20});
+    return id;
+  };
+  e.register('a',{x:0,z:0});
+  e.register('b',{x:8,z:0});
+  const a=e.bases.get('a')!,b=e.bases.get('b')!;
+  a.headquarters=spawn(3,0,0);
+  b.headquarters=spawn(4,8,0);
+  const soldier=spawn(3,2,100);
+  a.units.add(soldier);
+  const liberated:string[]=[];
+  e.onFall=(_,__,released)=>liberated.push(...released.map(b=>b.key));
+  let loot=0;
+  combat.onDamage=(_,target,amount,team)=>{
+    if(combat.fighters.get(target)?.hp===0)loot+=e.conquer(target,team);
+  };
+  e.stepWars(30);
+  expect(combat.orders.get(soldier)).toBe(b.headquarters);
+  combat.step(.1);combat.step(.5);
+  expect(b.occupiedBy).toBe('a');
+  expect(e.controls(b)).toBe(true);
+  expect(loot).toBe(0);
+  const player=spawn(1,-3,100);
+  combat.attack(player,a.headquarters);
+  combat.step(.1);combat.step(.5);
+  expect(loot).toBe(120);
+  expect(liberated).toEqual(["b"]);
+  expect(b.occupiedBy).toBeUndefined();
+  expect(e.controls(b)).toBe(false);
 });
