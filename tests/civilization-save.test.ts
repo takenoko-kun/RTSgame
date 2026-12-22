@@ -51,3 +51,14 @@ it('preserves finite ore and rejects duplicate deposits and corrupted quantities
     expect(validSnapshot({...p,deposits})).toBe(false);
   }
 });
+
+it('round trips an expedition waypoint and rejects broken navigation state',()=>{
+ const p=fixture('machine');
+ const approach={order:2,via:{x:42,z:-18},last:{x:1,z:0},stuck:2};
+ Object.assign(p.fighters.get(1)!,{approach});
+ expect(decodeSave(encodeSave(p),validSnapshot)).toEqual(p);
+ for(const patch of [{order:-1},{via:null},{last:{x:NaN,z:0}},{stuck:6}]){
+   Object.assign(p.fighters.get(1)!,{approach:{...approach,...patch}});
+   expect(validSnapshot(p)).toBe(false);
+ }
+});

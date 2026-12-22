@@ -166,3 +166,79 @@ it('never redirects explicit player orders toward defenders',()=>{
  expect([...c.shots.values()].some(s=>s.source===ids[0])).toBe(false);
  expect(c.orders.get(ids[0])).toBe(ids[2]);
 });
+
+function column(distance=180,team=3){
+ const w=new World([],500),c=new Combat(w);
+ const ids=[0,0,distance].map((x,i)=>{
+   const id=w.spawn({x,z:i===1?2:0},4,.8);
+   c.register(id,{team:i===2?4:team,maxHp:1000,damage:i===2?0:20,range:10,
+     cooldown:1,projectileSpeed:20,armor:i===2?'structure':'heavy'});
+   return id;
+ });
+ const [a,b,hq]=ids;
+ c.attack(a,hq);c.attack(b,hq);c.chaseEnemies(.5);
+ return {w,c,a,b,hq};
+}
+
+it('splits long HQ marches, then closes on the HQ without restarting the flank',()=>{
+ const {w,c,a,b,hq}=column();
+ const via=w.motions.get(a)!.target!;
+ expect(via.z*w.motions.get(b)!.target!.z).toBeLessThan(0);
+ expect(via.x).toBeCloseTo(156);
+ w.positions.set(a,{...via});
+ c.chaseEnemies(.5);
+ expect(c.fighters.get(a)!.approach?.via).toBeUndefined();
+ expect(c.orders.get(a)).toBe(hq);
+ const goal=w.motions.get(a)!.target!;
+ expect(Math.hypot(180-goal.x,goal.z)).toBeCloseTo(7.5);
+});
+
+it('abandons an obstructed flank and preserves the HQ order across a snapshot',()=>{
+ const {w,c,a,hq}=column();
+ const saved=structuredClone(c.fighters.get(a)!);
+ c.fighters.set(a,saved);
+ for(let i=0;i<4;i++)c.chaseEnemies(.5);
+ expect(saved.approach?.via).toBeUndefined();
+ expect(w.motions.get(a)!.target!.x).toBeCloseTo(172.5);
+ c.chaseEnemies(.5);
+ expect(w.motions.get(a)!.target!.x).toBeCloseTo(172.5);
+ expect(c.orders.get(a)).toBe(hq);
+});
+
+it('falls back to a direct march when a waypoint is outside the world',()=>{
+ const {w,c,a,hq}=column();
+ w.positions.set(a,{x:0,z:-499});
+ w.positions.set(hq,{x:180,z:-499});
+ const f=c.fighters.get(a)!;
+ delete f.approach;
+ c.chaseEnemies(.5);
+ expect(c.fighters.get(a)!.approach?.via).toBeUndefined();
+ expect(w.motions.get(a)!.target!.z).toBe(-499);
+});
+
+it('keeps player and local marches direct',()=>{
+ for(const [distance,team] of [[91,3],[180,1]]){
+   const {w,a}=column(distance,team);
+   expect(w.motions.get(a)!.target).toEqual({x:distance-7.5,z:expect.closeTo(0)});
+ }
+});
+
+it('records a conquest and simultaneous liberation even when occupied count stays flat',()=>{
+ const e=new EnemyCivilizations(()=>undefined,()=>true);
+ for(const [i,key] of ['old','holder','invader'].entries()){
+   e.register(key,{x:100*i,z:0});
+   e.bases.get(key)!.headquarters=10+i;
+ }
+ e.conquer(10,e.factionId('holder'));
+ const events:string[]=[];
+ e.onFall=(b,occupied,released)=>{
+   events.push(b.key,String(occupied),...released.map(land=>land.key));
+ };
+ e.conquer(11,e.factionId('invader'));
+ expect(events).toEqual(['holder','true','old']);
+ expect(e.controls(e.bases.get('old')!)).toBe(false);
+ expect(e.bases.get('holder')!.occupiedBy).toBe('invader');
+ e.conquer(12,e.factionId('holder'));
+ expect(e.controls(e.bases.get('invader')!)).toBe(false);
+ expect(e.controls(e.bases.get('holder')!)).toBe(false);
+});
