@@ -1,9 +1,13 @@
 export type Raider='light'|'heavy';
-export function raidCount(fighters:ReadonlyMap<number,{team:number}>,sites:Iterable<{guardians:number[]}>){
+export function* raiderIds(fighters:ReadonlyMap<number,{team:number}>,sites:Iterable<{guardians:number[]}>){
  const guards=new Set<number>();
  for(const site of sites)for(const id of site.guardians)guards.add(id);
+
+ for(const [id,f] of fighters)if(f.team===2&&!guards.has(id))yield id;
+}
+export function raidCount(fighters:ReadonlyMap<number,{team:number}>,sites:Iterable<{guardians:number[]}>){
  let count=0;
- for(const [id,f] of fighters)if(f.team===2&&!guards.has(id))count++;
+ for(const _ of raiderIds(fighters,sites))count++;
  return count;
 }
 
@@ -23,6 +27,10 @@ export class Raids {
  frequency=1;
  remaining=120;wave=0;pending:Raider[]=[];
  constructor(readonly spawn:(kind:Raider)=>boolean,readonly friendlyCount:()=>number,readonly enemyCount:()=>number){}
+ resetAfterRebuild(){
+  this.pending=[];
+  this.remaining=Math.max(this.remaining,120*this.frequency);
+ }
  step(dt:number){if(!Number.isFinite(dt)||dt<=0)return;
  if(this.pending.length){if(this.enemyCount()<20&&this.spawn(this.pending[0]))this.pending.shift();return;}
  this.remaining=Math.max(0,this.remaining-dt*this.frequency);if(this.remaining>1e-9)return;

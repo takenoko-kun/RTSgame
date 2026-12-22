@@ -1,0 +1,87 @@
+"""Run with Python Playwright against a local Vite dev server, port 8091."""
+import os
+import sys
+from playwright.sync_api import sync_playwright
+
+seed, dx, dz = map(int, sys.argv[1:])
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv('CHROME'), args=['--enable-unsafe-swiftshader'])
+    page = browser.new_page(viewport={'width':1050,'height':1100})
+    def instrument(route):
+        response = route.fetch()
+        body = response.text().replace('20261220', str(seed))
+        route.fulfill(response=response,body=body+'''
+window.trial={world,combat,economy,enemyCivilizations,raids,siege,construction,production,defense,facilities,save:()=>autosave.step(30),discoverResources,syncEnemyBases,
+ stop:()=>{speed=0;updateFog(1)}};
+''')
+    page.route('**/src/main.ts*',instrument)
+    errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    page.on('dialog',lambda d:d.accept('War'))
+    page.set_default_timeout(90000)
+    page.goto('http://127.0.0.1:8091/')
+    page.get_by_text('はじめから',exact=True).click(timeout=60000)
+    page.wait_for_function('window.trial && !document.body.innerText.includes("はじめから")')
+    page.evaluate('trial.stop()')
+    page.evaluate("""([dx,dz])=>{
+      const {world:w,combat:c,discoverResources,syncEnemyBases}=trial;
+      const p=w.positions.get([...c.fighters].find(([id,f])=>f.team===1)[0]),home={...p};
+      for(let x=-5;x<=5;x++)for(let z=-5;z<=5;z++){
+        p.x=(x+dx)*64+32;p.z=(z+dz)*64+32;discoverResources();
+      }
+      Object.assign(p,home);syncEnemyBases();
+    }""",[dx,dz])
+    tick="""([mode,seconds])=>{
+      const {world:w,combat:c,economy:m,raids:r,siege:s,enemyCivilizations:e,construction:b,production:p,defense:d,facilities:f}=trial;
+      const dt=1/30,plan=[['turret',6,2],['factory',-8,6],['generator',-8,14]];
+      let site,queued=false,shots=false,peak=f.population;
+      const log=[];
+      for(let n=0;n<seconds*30;n++){
+        if(mode==='build'&&n%30===0){
+          if(site?.complete){m.resume(site.builder);site=null}
+          if(!site&&plan.length){
+            const [k,x,z]=plan[0],id=[...m.jobs.keys()][0];
+            if(id&& (site=b.reserve(k,{x,z}))){
+              site.builder=id;b.assign(site,id);plan.shift();
+            }
+          }
+          const fac=f.completed.find(a=>a.kind==='factory');
+          if(fac&&!queued)queued=p.enqueue(fac.id,'light');
+        }
+        if(mode==='loss'&&r.wave===3&&r.pending.length===0&&f.population){
+          const source=[...c.fighters].find(([,u])=>u.team===2)[0];
+          for(const [id,u] of c.fighters)if(u.team===1)c.damageUnit(source,id,1e6);
+        }
+        w.step(dt);m.step(dt);r.step(dt);e.step(dt);b.step(dt);f.sync();p.step(dt);
+        d.step(dt);c.step(dt);s.step(dt);shots ||= d.angles.size>0;
+        peak=Math.max(peak,f.population);
+        if(n%1800===1799||!s.headquarters.hp)log.push([(n+1)/30,r.wave,s.headquarters.hp,f.population,m.stock.mineral,r.enemyCount()]);
+        if(!s.headquarters.hp)break;
+      }
+      return {log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+    }"""
+    mode=os.getenv('MODE','build')
+    assert mode in ("build","bare","loss")
+    result=page.evaluate(tick,[mode,475])
+    print(seed,mode,result,flush=True)
+    if mode in ("build","bare"):
+        assert page.evaluate("trial.raids.wave===3 && trial.siege.headquarters.hp===1000 && trial.raids.enemyCount()===0")
+    if mode=='build':
+        assert result['queued'] and result['q']==0 and result['shots'] and result['log'][-1][1]==3
+        assert set(result["sites"])=={"turret","factory","generator"}
+    elif mode=='loss':
+        assert page.evaluate('trial.siege.headquarters.hp===0 && trial.facilities.population===0')
+        page.get_by_text('文明を緊急再建',exact=True).evaluate('(button)=>button.click()')
+        page.wait_for_function('trial.siege.headquarters.hp===1000')
+        page.evaluate('trial.save()')
+        page.reload()
+        page.wait_for_function('[...document.querySelectorAll("button")].some(b=>b.textContent==="続きから" && !b.disabled)')
+        page.get_by_text("続きから",exact=True).evaluate('(button)=>button.click()')
+        page.wait_for_function('window.trial && !document.body.innerText.includes("はじめから")')
+        page.evaluate('trial.stop()')
+        print('restored',page.evaluate('[trial.siege.headquarters.hp,trial.facilities.population,trial.raids.remaining,trial.raids.enemyCount()]'),flush=True)
+        assert page.evaluate('trial.facilities.population===1 && trial.siege.headquarters.hp===1000 && trial.raids.wave===3 && trial.raids.enemyCount()===0')
+        print(page.evaluate(tick,['resume',119]),page.evaluate('trial.facilities.population'),flush=True)
+        assert page.evaluate('trial.facilities.population===1 && trial.siege.headquarters.hp===1000 && trial.raids.wave===3')
+    assert not errors,errors
+    browser.close()

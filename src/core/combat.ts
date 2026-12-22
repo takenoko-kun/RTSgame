@@ -98,7 +98,16 @@ export class Combat {
    };
  }
  register(id:Entity,stats:Omit<Fighter,'remaining'|'hp'>){if(!this.world.positions.has(id)||![stats.maxHp,stats.damage,stats.range,stats.cooldown,stats.projectileSpeed].every(Number.isFinite)||stats.maxHp<=0||stats.damage<0||stats.range<0||stats.cooldown<=0||stats.projectileSpeed<=0)throw Error('Invalid fighter');this.fighters.set(id,{...stats,hp:stats.maxHp,remaining:0});}
- damageUnit(source:Entity,target:Entity,amount:number,team?:number){const f=this.fighters.get(target);if(!f||!Number.isFinite(amount)||amount<=0)return;let absorbed=0;if(f.shield){absorbed=Math.min(f.shield.value,amount);f.shield.value-=absorbed;f.shield.delay=5;}const damage=Math.min(f.hp,amount-absorbed);f.hp-=damage;this.onDamage(source,target,damage+absorbed,team??this.fighters.get(source)?.team);if(f.hp===0){this.fighters.delete(target);this.aim.delete(target);this.manualMoves.delete(target);this.stances.delete(target);this.homes.delete(target);this.orders.delete(target);for(const [a,b] of this.orders)if(b===target)this.orders.delete(a);this.world.remove(target);this.onDeath(target);}}
+ private removeFighter(target:Entity){
+  this.fighters.delete(target);this.aim.delete(target);this.manualMoves.delete(target);this.stances.delete(target);this.homes.delete(target);this.orders.delete(target);for(const [a,b] of this.orders)if(b===target)this.orders.delete(a);this.world.remove(target);
+  for(const [a,b] of this.aim)if(b===target)this.aim.delete(a);
+ }
+ withdraw(id:Entity){
+  if(!this.fighters.has(id))return;
+  this.removeFighter(id);
+  for(const [key,shot] of this.shots)if(shot.source===id||shot.target===id)this.shots.delete(key);
+ }
+ damageUnit(source:Entity,target:Entity,amount:number,team?:number){const f=this.fighters.get(target);if(!f||!Number.isFinite(amount)||amount<=0)return;let absorbed=0;if(f.shield){absorbed=Math.min(f.shield.value,amount);f.shield.value-=absorbed;f.shield.delay=5;}const damage=Math.min(f.hp,amount-absorbed);f.hp-=damage;this.onDamage(source,target,damage+absorbed,team??this.fighters.get(source)?.team);if(f.hp===0){this.removeFighter(target);this.onDeath(target);}}
  step(dt:number){if(!Number.isFinite(dt)||dt<=0)return;
  this.gridActive=false;try{let needsGrid=this.aiTime+dt>=.5;if(!needsGrid)for(const [id,f] of this.fighters)if(f.damage>0&&f.remaining<=dt&&!this.orders.has(id)&&this.stances.get(id)!=='passive'&&this.world.positions.has(id)){needsGrid=true;break;}if(!needsGrid)for(const s of this.shots.values())if(s.arc&&s.arc.elapsed+dt>=s.arc.duration){needsGrid=true;break;}if(needsGrid){this.rebuildGrid();this.gridActive=true;}this.chaseEnemies(dt);
  for(const [id,f] of this.fighters){const p=this.world.positions.get(id);if(!p){this.fighters.delete(id);continue;}if(f.shield){const s=f.shield,available=Math.max(0,dt-s.delay);s.delay=Math.max(0,s.delay-dt);s.value=Math.min(s.capacity,s.value+available*s.capacity*.1);}f.remaining=Math.max(0,f.remaining-dt);if(f.remaining>0||f.damage===0||(this.stances.get(id)==='passive'&&!this.orders.has(id)))continue;
