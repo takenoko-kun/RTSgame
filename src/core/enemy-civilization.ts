@@ -8,6 +8,11 @@ function species(key:string):Civilization{
  return (['machine','organic','crystal'] as const)[hash%3];
 }
 export interface EnemyBase {civilization?:Civilization;key:string;position:Position;mineral:number;workers:number;factories:number;research:number;production:number;units:Set<number>;headquarters?:number;debris?:Position[];occupiedBy?:string;destroyed:boolean}
+// Passive production fills a reserve. Mining and conquest can exceed it.
+export const reserveLimit=240;
+export function passiveIncome(stock:number,workers:number,seconds:number){
+ return Math.min(Math.max(0,reserveLimit-stock),workers*seconds*.5);
+}
 export class EnemyCivilizations {
  difficulty=1;
  /** Stable faction IDs for discovered bases; 1 is player, 2 is legacy raiders. */
@@ -87,15 +92,43 @@ export class EnemyCivilizations {
    }
    return tied?undefined:owner;
  }
- private harvest(){
+ private harvest(cycles:number){
    for(const d of this.deposits){
      const owner=this.mineralOwner(d);
      if(!owner)continue;
-     const amount=Math.min(10,d.remaining);
+     const amount=Math.min(10*cycles,d.remaining);
      d.remaining-=amount;
      owner.mineral+=amount;
    }
  }
- stepWars(dt:number){if(!Number.isFinite(dt)||dt<=0)return;this.warElapsed+=dt;if(this.warElapsed<30)return;this.warElapsed%=30;this.harvest();const bases=[...this.bases.values()].filter(b=>!b.destroyed&&(b.headquarters===undefined||this.alive(b.headquarters)));if(this.attack){for(const a of bases){if(a.headquarters===undefined)continue;let rival:EnemyBase|undefined,best=91**2;for(const b of bases){if(a===b||b.headquarters===undefined)continue;const d=(a.position.x-b.position.x)**2+(a.position.z-b.position.z)**2;if(d<=best){best=d;rival=b;}}if(rival?.headquarters!==undefined)for(const id of a.units)if(this.alive(id))this.attack(id,rival.headquarters);}return;}for(let i=0;i<bases.length;i++)for(let j=i+1;j<bases.length;j++){const a=bases[i],b=bases[j];if(Math.hypot(a.position.x-b.position.x,a.position.z-b.position.z)>91||![...a.units].some(this.alive)||![...b.units].some(this.alive))continue;const loss=Math.min(5,a.mineral,b.mineral);a.mineral-=loss;b.mineral-=loss;}}
- step(dt:number){if(!Number.isFinite(dt)||dt<=0)return;this.stepWars(dt);this.elapsed+=dt;if(this.elapsed<1)return;const t=this.elapsed*this.difficulty;this.elapsed=0;for(const b of this.bases.values()){if(b.destroyed)continue;if(b.headquarters!==undefined&&!this.alive(b.headquarters)){b.destroyed=true;continue;}for(const id of b.units)if(!this.alive(id))b.units.delete(id);b.mineral+=b.workers*t*.5;if(!b.factories&&b.mineral>=60){b.mineral-=60;b.factories=1;}if(b.workers<6&&b.mineral>=80){b.mineral-=20;b.workers++;}if(b.research<10&&b.mineral>=120){b.mineral-=80;b.research++;}if(!b.factories||b.units.size>=6)continue;b.production=Math.min(15,b.production+t*b.factories);const kind=b.research>=2?'heavy':'light',cost=kind==='heavy'?55:35;if(b.production>=15&&b.mineral>=cost){const id=this.spawn(b,kind);if(id!==undefined){b.mineral-=cost;b.production=0;b.units.add(id);}}}}
+ stepWars(dt:number){
+   if(!Number.isFinite(dt)||dt<=0)return;
+   this.warElapsed+=dt;
+   if(this.warElapsed+1e-9<30)return;
+   const cycles=Math.floor((this.warElapsed+1e-9)/30);
+   this.warElapsed=Math.max(0,this.warElapsed-cycles*30);
+   this.harvest(cycles);
+   const bases=[...this.bases.values()].filter(b=>!b.destroyed&&(b.headquarters===undefined||this.alive(b.headquarters)));
+   if(this.attack){
+     for(const a of bases){
+       if(a.headquarters===undefined)continue;
+       let rival:EnemyBase|undefined,best=91**2;
+       for(const b of bases){
+         if(a===b||b.headquarters===undefined)continue;
+         const d=(a.position.x-b.position.x)**2+(a.position.z-b.position.z)**2;
+         if(d<=best){best=d;rival=b;}
+       }
+       if(rival?.headquarters===undefined)continue;
+       // Keep the rest on local defence, including reinforcements.
+       let remaining=2;
+       for(const id of a.units){
+         if(!this.alive(id))continue;
+         this.attack(id,rival.headquarters);
+         if(--remaining===0)break;
+       }
+     }
+     return;
+   }
+   for(let i=0;i<bases.length;i++)for(let j=i+1;j<bases.length;j++){const a=bases[i],b=bases[j];if(Math.hypot(a.position.x-b.position.x,a.position.z-b.position.z)>91||![...a.units].some(this.alive)||![...b.units].some(this.alive))continue;const loss=Math.min(5,a.mineral,b.mineral);a.mineral-=loss;b.mineral-=loss;}}
+ step(dt:number){if(!Number.isFinite(dt)||dt<=0)return;this.stepWars(dt);this.elapsed+=dt;if(this.elapsed+1e-9<1)return;const seconds=Math.floor(this.elapsed+1e-9);this.elapsed=Math.max(0,this.elapsed-seconds);const t=seconds*this.difficulty;for(const b of this.bases.values()){if(b.destroyed)continue;if(b.headquarters!==undefined&&!this.alive(b.headquarters)){b.destroyed=true;continue;}for(const id of b.units)if(!this.alive(id))b.units.delete(id);b.mineral+=passiveIncome(b.mineral,b.workers,t);if(!b.factories&&b.mineral>=60){b.mineral-=60;b.factories=1;}if(b.workers<6&&b.mineral>=80){b.mineral-=20;b.workers++;}if(b.research<10&&b.mineral>=120){b.mineral-=80;b.research++;}if(!b.factories||b.units.size>=6)continue;b.production=Math.min(15,b.production+t*b.factories);const kind=b.research>=2?'heavy':'light',cost=kind==='heavy'?55:35;if(b.production>=15&&b.mineral>=cost){const id=this.spawn(b,kind);if(id!==undefined){b.mineral-=cost;b.production=0;b.units.add(id);}}}}
 }
