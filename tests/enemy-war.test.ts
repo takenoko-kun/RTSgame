@@ -151,3 +151,62 @@ it('resolves rival fire then player intervention using projectile kills',()=>{
   expect(b.occupiedBy).toBeUndefined();
   expect(e.controls(b)).toBe(false);
 });
+
+import {Economy,type Deposit} from '../src/core/economy';
+function mines(){
+ const e=new EnemyCivilizations(()=>undefined,()=>true,()=>{});
+ e.register('a',{x:0,z:0},'organic');
+ e.register('b',{x:60,z:0},'organic');
+ const a=e.bases.get('a')!,b=e.bases.get('b')!;
+ a.headquarters=10;b.headquarters=20;
+ const d:Deposit={id:1,kind:'mineral',position:{x:31,z:0},remaining:13,renewable:false};
+ e.deposits=[d];
+ return {a,b,e,d};
+}
+it('keeps same-species rivals independent and migrates older factions deterministically',()=>{
+ const {a,b,e}=mines();
+ expect(e.factionId(a.key)).not.toBe(e.factionId(b.key));
+ expect(a.civilization).toBe(b.civilization);
+ delete b.civilization;
+ e.restoreFactions(new Map());
+ const race=b.civilization;
+ expect(race).toBeDefined();
+ delete b.civilization;
+ e.restoreFactions(new Map());
+ expect(b.civilization).toBe(race);
+ expect(a.civilization).toBe('organic');
+});
+it('transfers mine rights with territory and never duplicates or overdraws ore',()=>{
+ const {a,b,e,d}=mines();
+ expect(e.mineralOwner(d)).toBe(b);
+ e.stepWars(30);
+ expect([a.mineral,b.mineral,d.remaining]).toEqual([60,70,3]);
+ e.conquer(20,3);
+ expect(e.mineralOwner(d)).toBe(a);
+ e.stepWars(30);e.stepWars(30);
+ expect([a.mineral,d.remaining]).toEqual([133,0]);
+ expect(e.mineralOwner(d)).toBeUndefined();
+});
+it('leaves ties neutral, excludes other resources and respects 35m radius',()=>{
+ const {e,d,b}=mines();
+ for(const x of [30,96])expect(e.mineralOwner({...d,position:{x,z:0}})).toBeUndefined();
+ expect(e.mineralOwner({...d,position:{x:95,z:0}})).toBe(b);
+ expect(e.mineralOwner({...d,kind:'rare'})).toBeUndefined();
+ expect(e.mineralOwner({...d,renewable:true})).toBeUndefined();
+});
+it('interrupts player mining on takeover and resumes after liberation',()=>{
+ const {e,d}=mines(),w=new World(),id=w.spawn(d.position,1);
+ const eco=new Economy(w,[d],d.position);
+ eco.canMine=q=>!e.mineralOwner(q);
+ eco.register(id);
+ d.position.x=30;
+ eco.step(1);
+ d.position.x=31;
+ eco.step(1);
+ expect(eco.jobs.get(id)?.deposit).toBeNull();
+ expect(d.remaining).toBe(13);
+ e.conquer(20,3);e.conquer(10,1);
+ eco.step(2);eco.step(1);
+ expect(eco.stock.mineral).toBe(110);
+ expect(d.remaining).toBe(3);
+});

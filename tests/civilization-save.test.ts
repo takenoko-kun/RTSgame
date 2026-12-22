@@ -37,8 +37,17 @@ it('round trips war state and rejects corrupt faction records',()=>{
   const p={...fixture('machine'),warSeconds:29,enemyBases:new Map<string,unknown>([['a',base],
     ['b',{...base,key:'b',destroyed:true,units:new Set<number>(),occupiedBy:'a',debris:[{x:2,z:1}]}]])};
   expect(decodeSave(encodeSave(p),validSnapshot)).toEqual(p);
-  for(const patch of [{units:[]},{units:new Set([1])},{mineral:-1},{occupiedBy:'a'},
+  for(const patch of [{civilization:'invalid'},{units:[]},{units:new Set([1])},{mineral:-1},{occupiedBy:'a'},
     {debris:[null]},{debris:Array(9).fill({x:0,z:0})},{headquarters:3}]){
     expect(validSnapshot({...p,enemyBases:new Map([['a',{...base,...patch}]])})).toBe(false);
+  }
+});
+
+it('preserves finite ore and rejects duplicate deposits and corrupted quantities',()=>{
+  const ore={id:8,kind:'mineral',position:{x:55,z:30},remaining:7,renewable:false};
+  const p={...fixture('organic'),deposits:[ore]};
+  expect(decodeSave(encodeSave(p),validSnapshot)).toEqual(p);
+  for(const deposits of [[ore,ore],[{...ore,remaining:-1}],[{...ore,remaining:NaN}]]){
+    expect(validSnapshot({...p,deposits})).toBe(false);
   }
 });

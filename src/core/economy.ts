@@ -6,6 +6,7 @@ const distance=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.z-b.z);
 export class Economy {
  readonly stock:Record<Resource,number>={mineral:100,energy:50,rare:0,components:0};
  readonly jobs=new Map<Entity,Job>();
+ canMine:(d:Deposit)=>boolean=()=>true;
  researchBonus=1;
  onDelivery:(id:Entity,amount:number)=>void=()=>{};
  extraDocks:Position[]=[];
@@ -16,7 +17,7 @@ export class Economy {
  constructor(readonly world:World,readonly deposits:Deposit[],readonly dock:Position){}
  register(id:Entity){this.jobs.set(id,{deposit:null,cargo:0,kind:'mineral',phase:'idle',timer:0,auto:true});}
  manual(id:Entity){const j=this.jobs.get(id);if(j){j.auto=false;j.phase='idle';j.deposit=null;j.timer=0;}}
- assign(id:Entity,deposit:number){const j=this.jobs.get(id);if(!j||!this.deposits.some(d=>d.id===deposit))return;j.auto=true;j.deposit=deposit;j.phase='idle';j.timer=0;}
+ assign(id:Entity,deposit:number){const j=this.jobs.get(id);if(!j||!this.deposits.some(d=>d.id===deposit&&this.canMine(d)))return;j.auto=true;j.deposit=deposit;j.phase='idle';j.timer=0;}
  private approach(id:Entity,p:Position,range:number):boolean{
   const pos=this.world.positions.get(id)!;if(distance(pos,p)<=range)return true;
   if(this.world.motions.get(id)?.target)return false;
@@ -30,7 +31,12 @@ export class Economy {
    const pos=this.world.positions.get(id);if(!pos){this.jobs.delete(id);continue;}if(!j.auto)continue;
    if(j.cargo>0&&j.phase!=='gather'){j.phase='return';if(this.approach(id,this.nearestDock(pos),2.5)){this.stock[j.kind]+=j.cargo;this.onDelivery(id,j.cargo);j.cargo=0;j.phase='idle';const m=this.world.motions.get(id)!;m.target=null;m.path=[];}continue;}
    let d=this.deposits.find(d=>d.id===j.deposit&&(d.renewable||d.remaining>0));
-   if(!d){d=this.deposits.filter(d=>(d.renewable||d.remaining>0)&&this.priorities[d.kind]>0).sort((a,b)=>this.priorities[b.kind]-this.priorities[a.kind]||distance(pos,a.position)-distance(pos,b.position))[0];j.deposit=d?.id??null;j.timer=0;}
+   if(d&&!this.canMine(d)){
+     const motion=this.world.motions.get(id);
+     if(motion){motion.target=null;motion.path=[];}
+     j.deposit=null;j.timer=0;d=undefined;
+   }
+   if(!d){d=this.deposits.filter(d=>(d.renewable||d.remaining>0)&&this.priorities[d.kind]>0&&this.canMine(d)).sort((a,b)=>this.priorities[b.kind]-this.priorities[a.kind]||distance(pos,a.position)-distance(pos,b.position))[0];j.deposit=d?.id??null;j.timer=0;}
    if(!d){j.phase='idle';continue;}
    j.phase='travel';if(!this.approach(id,d.position,2.2))continue;
    const m=this.world.motions.get(id)!;m.target=null;m.path=[];j.phase='gather';j.timer+=dt*this.researchBonus;

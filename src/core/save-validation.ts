@@ -10,11 +10,19 @@ export function validSnapshot(value:unknown):boolean{
  if(!object(p.stock)||!['mineral','energy','rare','components'].every(k=>finite(p.stock && (p.stock as Record<string,unknown>)[k])&&Number((p.stock as Record<string,unknown>)[k])>=0))return false;
  if(!Array.isArray(p.deposits)||!Array.isArray(p.unitKinds)||!(p.positions instanceof Map)||!(p.fighters instanceof Map)||!(p.motions instanceof Map)||!(p.radii instanceof Map)||!(p.sites instanceof Map)||!(p.explored instanceof Set))return false;
  for(const k of ['stances','attackOrders','workers','powerPriorities','production','individuals','loadouts','squads','orders','ruins','enemyBases','baseNames','remains','retreat','scouts','bosses'])if(!(p[k] instanceof Map))return false;
+ const depositIds=new Set<number>();
+ for(const d of p.deposits){
+   if(!d||!Number.isSafeInteger(d.id)||d.id<=0||depositIds.has(d.id)||
+      !finite(d.position?.x)||!finite(d.position?.z)||!finite(d.remaining)||d.remaining<0||
+      !['mineral','energy','rare'].includes(d.kind)||typeof d.renewable!=='boolean')return false;
+   depositIds.add(d.id);
+ }
  if(!(p.enemyBases instanceof Map))return false;
  const assigned=new Set<number>();
  for(const [key,b] of p.enemyBases){
    if(typeof key!=='string'||!b||b.key!==key||typeof b.destroyed!=='boolean'||
       !finite(b.position?.x)||!finite(b.position?.z)||!(b.units instanceof Set))return false;
+   if(b.civilization!==undefined&&!isCivilization(b.civilization))return false;
    for(const field of ['mineral','workers','factories','research','production']){
      if(!finite(b[field])||b[field]<0)return false;
    }
