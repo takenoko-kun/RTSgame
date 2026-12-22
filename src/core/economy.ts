@@ -30,6 +30,17 @@ export class Economy {
     watch.elapsed=0;
     // A blocked worker backs out sideways before approaching again.
     const a=Math.atan2(pos.z-p.z,pos.x-p.x)+(++watch.attempt%2?1:-1)*1.3;
+    if(this.deposits.some(d=>d.id===job.deposit&&d.kind==='mineral'&&distance(d.position,this.dock)>30)){
+     const radius=this.world.radii.get(id)!;
+     // Alternate sides, checking the whole sidestep rather than only its endpoint.
+     for(let i=0;i<16;i++){
+      const turn=a+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/8;
+      const q={x:pos.x+4*Math.cos(turn),z:pos.z+4*Math.sin(turn)};
+      if(!this.world.segment(pos,q,radius))continue;
+      this.world.move(id,q);
+      if(this.world.motions.get(id)?.target)return false;
+     }
+    }
     this.world.move(id,{x:pos.x+4*Math.cos(a),z:pos.z+4*Math.sin(a)});
     return false;
   }
@@ -43,6 +54,32 @@ export class Economy {
  threats?:ReadonlyMap<Entity,{team:number;damage:number;range:number;hp:number}>;
  private fleeing=new WeakMap<Job,number>();
  private scan=0;
+ private flightProgress=new WeakMap<Job,Position>();
+ // Reconsider renewable assignments only between loads. Leave part of the crew on energy.
+ private resupply(id:Entity,pos:Position,j:Job){
+  if(this.stock.mineral>=150)return;
+  if(!this.priorities.mineral||this.priorities.mineral<Math.max(this.priorities.energy,this.priorities.rare))return;
+  if(!this.deposits.some(d=>d.kind==='mineral'&&!d.renewable&&d.remaining<=0))return;
+  let miners=0,active=0;
+  for(const job of this.jobs.values()){
+   if(!job.auto)continue;
+   active++;
+   if(this.deposits.some(d=>d.id===job.deposit&&d.kind==='mineral'&&d.remaining>0))miners++;
+  }
+  if(miners>=Math.min(2,Math.ceil(active/3)))return;
+  const dock=this.nearestDock(pos),radius=this.world.radii.get(id)!;
+  const candidates=this.deposits.filter(d=>d.kind==='mineral'&&d.remaining>0&&distance(d.position,dock)<=128&&this.canMine(d));
+  candidates.sort((a,b)=>distance(a.position,dock)-distance(b.position,dock));
+  for(const d of candidates){
+   const a=Math.atan2(pos.z-d.position.z,pos.x-d.position.x);
+   const goal={x:d.position.x+2.4*Math.cos(a),z:d.position.z+2.4*Math.sin(a)};
+   if(!this.world.clear(goal,radius)||!this.world.route(pos,goal,radius))continue;
+   j.deposit=d.id;j.timer=0;
+   const m=this.world.motions.get(id)!;m.target=null;m.path=[];
+   this.progress.delete(j);
+   return d;
+  }
+ }
  private checkSafety(){
   if(!this.threats)return;
   for(const [id,j] of this.jobs){
@@ -65,7 +102,11 @@ export class Economy {
    }
    if(!danger)continue;
    const m=this.world.motions.get(id)!;
-   if(crossfire){
+   const last=this.flightProgress.get(j);
+   const stalled=this.fleeing.has(j)&&last&&distance(last,p)<.15&&m.target;
+   this.flightProgress.set(j,{...p});
+   const blocked=m.target&&this.fleeing.has(j)&&!this.world.segment(p,m.target,this.world.radii.get(id)!);
+   if(crossfire||stalled||blocked){
     // Rank short, directly reachable exits by the smallest clearance to any weapon.
     const clearance=(point:Position)=>nearby.reduce((min,t)=>Math.min(min,distance(point,t.position)-t.range),Infinity);
     const dock=this.nearestDock(p),limit=Math.max(22,distance(p,dock));
@@ -75,12 +116,18 @@ export class Economy {
      const a=i*Math.PI/8;
      const q={x:p.x+7*Math.cos(a),z:p.z+7*Math.sin(a)};
      if(distance(q,dock)>limit)continue;
-     const value=clearance(q);
+     let value=clearance(q);
+     if(stalled||blocked){
+      for(const other of this.jobs.keys()){
+       const target=this.world.motions.get(other)?.target;
+       if(other!==id&&target&&distance(target,q)<2)value-=2;
+      }
+     }
      if(value<=score||!this.world.segment(p,q,radius))continue;
      score=value;goal=q;
     }
     if(goal){
-     if(!m.target||clearance(m.target)<score-1||!this.fleeing.has(j)){
+     if(stalled||blocked||!m.target||clearance(m.target)<score-1||!this.fleeing.has(j)){
       this.progress.delete(j);this.world.move(id,goal);
      }
      this.fleeing.set(j,3);j.phase='idle';j.timer=0;
@@ -129,13 +176,15 @@ export class Economy {
     const motion=this.world.motions.get(id)!;
     motion.target=null;motion.path=[];
    }
-   if(j.cargo>0&&j.phase!=='gather'){j.phase='return';if(this.approach(id,this.nearestDock(pos),3.5,dt)){this.stock[j.kind]+=j.cargo;this.onDelivery(id,j.cargo);j.cargo=0;j.phase='idle';const m=this.world.motions.get(id)!;m.target=null;m.path=[];}continue;}
+   if(j.cargo>0&&j.phase!=='gather'){j.phase='return';if(this.approach(id,this.nearestDock(pos),3.5,dt)){this.stock[j.kind]+=j.cargo;this.onDelivery(id,j.cargo);j.cargo=0;j.phase='idle';const m=this.world.motions.get(id)!;m.target=null;m.path=[];
+    if(j.kind==='energy'&&j.auto)this.resupply(id,pos,j);}continue;}
    let d=this.deposits.find(d=>d.id===j.deposit&&(d.renewable||d.remaining>0));
    if(d&&!this.canMine(d)){
      const motion=this.world.motions.get(id);
      if(motion){motion.target=null;motion.path=[];}
      j.deposit=null;j.timer=0;d=undefined;
    }
+   if(!d)d=this.resupply(id,pos,j);
    if(!d){d=this.deposits.filter(d=>(d.renewable||d.remaining>0)&&this.priorities[d.kind]>0&&this.canMine(d)).sort((a,b)=>this.priorities[b.kind]-this.priorities[a.kind]||distance(pos,a.position)-distance(pos,b.position))[0];j.deposit=d?.id??null;j.timer=0;}
    if(!d){j.phase='idle';continue;}
    j.phase='travel';if(!this.approach(id,d.position,3,dt))continue;

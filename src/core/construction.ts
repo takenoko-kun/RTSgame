@@ -2,7 +2,7 @@ import {World,type Entity,type Position,type Obstacle} from './world';
 import {Economy} from './economy';
 export type BuildingKind='generator'|'supply'|'storage'|'factory'|'electronics'|'recovery'|'research'|'airfactory'|'radar'|'outpost'|'wall'|'turret'|'gate';
 export const buildings={generator:{label:'発電施設',cost:40,half:2,seconds:12},supply:{label:'供給施設',cost:30,half:2,seconds:10},storage:{label:'資源集積所',cost:35,half:2,seconds:12},factory:{label:'車両工場',cost:60,half:2,seconds:18},airfactory:{label:'航空機工場',cost:100,half:3,seconds:25},radar:{label:'レーダー施設',cost:65,half:2,seconds:15},outpost:{label:'前線基地',cost:120,half:3,seconds:30},research:{label:'研究施設',cost:75,half:2,seconds:20},recovery:{label:'修理・復活施設',cost:65,half:2,seconds:18},electronics:{label:'電子部品工場',cost:50,half:2,seconds:15},gate:{label:'防衛ゲート',cost:20,half:1,seconds:8},wall:{label:'防衛壁',cost:8,half:1,seconds:4},turret:{label:'迎撃タレット',cost:45,half:1,seconds:12}};
-export const buildingHp:Record<BuildingKind,number>={generator:300,supply:250,storage:250,factory:500,electronics:350,recovery:450,research:400,outpost:800,airfactory:550,radar:300,wall:400,turret:220,gate:300};
+export const buildingHp:Record<BuildingKind,number>={generator:300,supply:250,storage:250,factory:500,electronics:350,recovery:450,research:400,outpost:800,airfactory:550,radar:300,wall:400,turret:300,gate:300};
 export function quarterTurn(n:number){return Number.isSafeInteger(n)?((n%4)+4)%4:0;}
 export interface Site {rotation?:number;id:number;kind:BuildingKind;position:Position;progress:number;complete:boolean;obstacle:Obstacle;workers:Set<Entity>;open?:boolean;hp:number;maxHp:number;level:number}
 export class Construction{

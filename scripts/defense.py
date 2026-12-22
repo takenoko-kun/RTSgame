@@ -56,6 +56,7 @@ window.trial={spawnUnit,notifications,updateFog,warnIncursion,world,combat,econo
         sys.exit(0)
     tick="""([mode,seconds])=>{
       const {world:w,combat:c,economy:m,raids:r,siege:s,enemyCivilizations:e,construction:b,production:p,defense:d,facilities:f}=trial;
+      if(mode==="escape"){m.resupply=()=>undefined;mode="late"}
       if(mode.endsWith("-population")){r.friendlyCount=()=>f.population;mode=mode.slice(0,-11)}
       if(mode.endsWith("-old")){r.friendlyCount=()=>f.population;m.threats=undefined;mode=mode.slice(0,-4)}
       const dt=1/30,plan=[['turret',...(mode==='mine'?[6,-6]:[6,2])],['factory',-8,6],['generator',-8,14]];
@@ -70,6 +71,12 @@ window.trial={spawnUnit,notifications,updateFog,warnIncursion,world,combat,econo
       if(mode==="pair"){plan.push(["turret",-6,-4]);mode="build"}
       if(mixed)plan.push(["supply",-15,12]);
       let site,queued=false,shots=false,peak=f.population;
+      const sources=new Map(),trace=[],initial=m.stock.mineral,delivery=m.onDelivery;
+      let external=0,mined=0,spent=0,exhausted=null,after=0;
+      m.onDelivery=(id,amount)=>{
+        if(m.jobs.get(id).kind==='mineral'){mined+=amount;if(sources.get(id)!==1)external+=amount;sources.delete(id);if(exhausted!==null)after+=amount}
+        delivery(id,amount);
+      };
       const waves=[],log=[],losses=[],damage=c.onDamage;
       let time=0;
       c.onDamage=(a,id,h,t)=>{
@@ -80,6 +87,7 @@ window.trial={spawnUnit,notifications,updateFog,warnIncursion,world,combat,econo
         damage(a,id,h,t);
       };
       for(let n=0;n<seconds*30;n++){
+        const before=m.stock.mineral;
         if((mode==='build'||mode==='mine')&&n%30===0){
           if(site&&!b.sites.has(site.id))site=null;
           if(site?.complete){m.resume(site.builder);site=null;plan.shift()}
@@ -99,28 +107,44 @@ window.trial={spawnUnit,notifications,updateFog,warnIncursion,world,combat,econo
               queued=p.enqueue(fac.id,'light')||queued;
           }else if(fac&&!queued)queued=p.enqueue(fac.id,'light');
         }
+        spent+=before-m.stock.mineral;
         if(mode==='loss'&&r.wave===3&&r.pending.length===0&&f.population){
           const source=[...c.fighters].find(([,u])=>u.team===2)[0];
           for(const [id,u] of c.fighters)if(u.team===1)c.damageUnit(source,id,1e6);
         }
-        time=Math.floor(n/30);w.step(dt);m.step(dt);const prev=r.wave;r.step(dt);
+        time=Math.floor(n/30);w.step(dt);m.step(dt);
+        for(const [id,j] of m.jobs)if(j.cargo&&j.kind==='mineral'&&!sources.has(id))sources.set(id,j.deposit);
+        const prev=r.wave;r.step(dt);
         if(prev!==r.wave){
           const armed=[...c.fighters.values()].filter(u=>u.team===1&&u.hp>0&&u.damage>0).length;
           waves.push([r.wave,m.jobs.size,armed,f.population,r.pending.length,s.headquarters.hp,r.pending.filter(k=>k==="heavy").length]);
         }
-        e.step(dt);b.step(dt);f.sync();p.step(dt);
+        e.step(dt);b.step(dt);f.sync();const stock=m.stock.mineral;p.step(dt);spent+=stock-m.stock.mineral;
+        if(exhausted===null&&m.deposits[0].remaining===0)exhausted=n/30;
+        if((n%60===0&&time>=1204&&time<=1216)||(n%900===0&&time>=1260)){
+          trace.push([time,...[...m.jobs].map(([id,j])=>{
+            const pos=w.positions.get(id),q=w.motions.get(id).target;
+            return [id,j.deposit,Math.round(pos.x),Math.round(pos.z),q&&Math.round(q.x),q&&Math.round(q.z)];
+          })]);
+        }
         d.step(dt);c.step(dt);s.step(dt);shots ||= d.angles.size>0;
         peak=Math.max(peak,f.population);
         if(n%1800===1799||!s.headquarters.hp)log.push([(n+1)/30,r.wave,s.headquarters.hp,f.population,m.stock.mineral,r.enemyCount()]);
         if(!s.headquarters.hp)break;
       }
-      return {heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+      const mines=m.deposits.filter(v=>v.kind==='mineral'&&v.remaining&&m.canMine(v)).map(v=>[v.id,Math.round(v.position.x),Math.round(v.position.z),v.remaining]).sort((a,b)=>Math.hypot(a[1],a[2])-Math.hypot(b[1],b[2])).slice(0,3);
+      return {turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
     }"""
     mode=os.getenv('MODE','build')
-    assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","mixed","late","bare-population","build-population","pair-population")
-    seconds=int(os.getenv('SECONDS_GAME','1260' if mode in ('mixed','late') else '1020')) if mode!='loss' else 475
+    assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","mixed","late","escape","bare-population","build-population","pair-population")
+    seconds=int(os.getenv('SECONDS_GAME','1500' if mode=="escape" else '1260' if mode in ('mixed','late') else '1020')) if mode!='loss' else 475
     result=page.evaluate(tick,[mode,seconds])
     print(seed,mode,result,flush=True)
+    assert result["initial"]+result["mined"]-result["spent"]==result["balance"]
+    if mode=="late" and seconds==1500:
+        assert result["external"]>0 and result["exhausted"] is not None
+        assert all(wave in result["heavyWaves"] for wave in (11,12))
+        assert result["log"][-1][1]==12 and result["log"][-1][2]>0 and result["log"][-1][5]==0
     if mode in ("mixed","late") and seconds==1260:
         assert result["log"][-1][1]==10 and result["log"][-1][2]>0 and result["log"][-1][5]==0
         assert result["heavyWaves"] and (mode!="late" or 9 in result["heavyWaves"])
