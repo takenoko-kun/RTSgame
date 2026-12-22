@@ -5,6 +5,21 @@ export class EnemyCivilizations {
  /** Stable faction IDs for discovered bases; 1 is player, 2 is legacy raiders. */
  factionId(key:string):number{const keys=[...this.bases.keys()];const index=keys.indexOf(key);if(index<0)throw Error('Unknown enemy base');return index+3;}
  private warElapsed=0;
+ get warSeconds(){return this.warElapsed;}
+ restoreWarSeconds(value?:number){
+   this.warElapsed=typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<30?value:0;
+ }
+ restoreFactions(fighters:ReadonlyMap<number,{team:number}>){
+   for(const [key,base] of this.bases){
+     const team=this.factionId(key);
+     const assign=(id:number)=>{
+       const fighter=fighters.get(id);
+       if(fighter&&fighter.team!==1)fighter.team=team;
+     };
+     base.units.forEach(assign);
+     if(base.headquarters!==undefined)assign(base.headquarters);
+   }
+ }
  readonly bases=new Map<string,EnemyBase>();private elapsed=0;
  constructor(readonly spawn:(base:EnemyBase,kind:'light'|'heavy')=>number|undefined,readonly alive:(id:number)=>boolean,readonly attack?:(id:number,target:number)=>void){}
  register(key:string,position:Position){if(this.bases.has(key))return;this.bases.set(key,{key,position:{...position},mineral:60,workers:3,factories:0,research:0,production:0,units:new Set(),destroyed:false});}
