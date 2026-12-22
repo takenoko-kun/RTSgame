@@ -87,6 +87,15 @@ export class Economy {
    return d;
   }
  }
+ inDanger(p:Position,margin:number){
+  if(!this.threats)return false;
+  for(const [id,f] of this.threats){
+   if(f.team===1||f.hp<=0||f.damage<=0)continue;
+   const q=this.world.positions.get(id);
+   if(q&&distance(p,q)<=f.range+margin)return true;
+  }
+  return false;
+ }
  private checkSafety(){
   if(!this.threats)return;
   for(const [id,j] of this.jobs){
@@ -113,7 +122,7 @@ export class Economy {
    const stalled=this.fleeing.has(j)&&last&&distance(last,p)<.15&&m.target;
    this.flightProgress.set(j,{...p});
    const blocked=m.target&&this.fleeing.has(j)&&!this.world.segment(p,m.target,this.world.radii.get(id)!);
-   if(crossfire||stalled||blocked){
+   if(crossfire||stalled||blocked||distance(danger,this.dock)<14){
     // Rank short, directly reachable exits by the smallest clearance to any weapon.
     const clearance=(point:Position)=>nearby.reduce((min,t)=>Math.min(min,distance(point,t.position)-t.range),Infinity);
     const dock=this.nearestDock(p),limit=Math.max(22,distance(p,dock));

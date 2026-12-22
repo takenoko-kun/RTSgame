@@ -43,13 +43,14 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
           input.value='6';input.dispatchEvent(new Event('change'));
         }""")
         assert page.evaluate("id=>trial.combat.stances.get(id)==='escort'&&trial.automation.targets.worker===6",guard)
+        page.get_by_label('破壊された砲台を自動再建',exact=False).evaluate('(b)=>b.click()')
         page.evaluate('trial.save()')
         page.reload()
         page.wait_for_function('[...document.querySelectorAll("button")].some(b=>b.textContent==="続きから" && !b.disabled)')
         page.get_by_text("続きから",exact=True).evaluate('(button)=>button.click()')
         page.wait_for_function('window.trial && !document.body.innerText.includes("はじめから")')
         page.evaluate('trial.stop()')
-        assert page.evaluate("""id=>trial.combat.stances.get(id)==='escort'&&trial.targetFields.get('worker').value==='6'&&trial.automation.workerReserve===40""",guard)
+        assert page.evaluate("""id=>trial.combat.stances.get(id)==='escort'&&trial.targetFields.get('worker').value==='6'&&trial.automation.workerReserve===40&&trial.automation.rebuild.enabled""",guard)
         assert not errors,errors
         print('UI and IndexedDB escort restore OK')
         browser.close()
@@ -77,7 +78,7 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         assert not errors,errors
         browser.close()
         sys.exit(0)
-    tick="""([mode,seconds,guardLimit])=>{
+    tick="""([mode,seconds,guardLimit,rebuild])=>{
       const {world:w,combat:c,economy:m,raids:r,siege:s,enemyCivilizations:e,construction:b,production:p,defense:d,facilities:f}=trial;
       if(mode==="escape"){m.resupply=()=>undefined;mode="late"}
       if(mode.endsWith("-population")){r.friendlyCount=()=>f.population;mode=mode.slice(0,-11)}
@@ -86,6 +87,7 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
       const guarded=mode==="guarded",managed=guarded||mode==="managed";
       const {automation,escort,meshes}=trial;
       if(managed)mode="late";
+      automation.rebuild.enabled=guarded&&rebuild;
       let guardSeconds=0;const patrol=[];
       const late=mode==="late",mixed=mode==="mixed"||late;
       const heavyWaves=[],spawn=r.spawn;
@@ -104,6 +106,10 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         if(m.jobs.get(id).kind==='mineral'){mined+=amount;if(sources.get(id)!==1)external+=amount;sources.delete(id);if(exhausted!==null)after+=amount}
         delivery(id,amount);
       };
+      const rebuilt=[],reserveSite=b.reserve.bind(b);
+      b.reserve=(kind,...args)=>{const site=reserveSite(kind,...args);if(site&&kind==="turret")rebuilt.push([time,site.id,site.position]);return site};
+      const destroyed=[],damageSite=b.damage.bind(b);
+      b.damage=(id,amount)=>{const site=b.sites.get(id),ok=damageSite(id,amount);if(ok&&!b.sites.has(id))destroyed.push([time,site.kind,site.position,m.stock.mineral]);return ok};
       const ledger=[],waves=[],log=[],losses=[],damage=c.onDamage;
       let time=0;
       c.onDamage=(a,id,h,t)=>{
@@ -176,14 +182,15 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         if(!s.headquarters.hp)break;
       }
       const mines=m.deposits.filter(v=>v.kind==='mineral'&&v.remaining&&m.canMine(v)).map(v=>[v.id,Math.round(v.position.x),Math.round(v.position.z),v.remaining]).sort((a,b)=>Math.hypot(a[1],a[2])-Math.hypot(b[1],b[2])).slice(0,3);
-      return {ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+      return {rebuilt,destroyed,ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
     }"""
     mode=os.getenv('MODE','build')
     assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","mixed","late","escape","managed","guarded","bare-population","build-population","pair-population")
     seconds=int(os.getenv('SECONDS_GAME','1500' if mode in ("escape","managed","guarded") else '1260' if mode in ('mixed','late') else '1020')) if mode!='loss' else 475
+    rebuild=os.getenv("REBUILD","1")=="1"
     guardLimit=int(os.getenv("GUARD_LIMIT","2"))
     assert guardLimit in (1,2)
-    result=page.evaluate(tick,[mode,seconds,guardLimit])
+    result=page.evaluate(tick,[mode,seconds,guardLimit,rebuild])
     print(seed,mode,result,flush=True)
     assert result["initial"]+result["mined"]-result["spent"]==result["balance"]
     for _,income,cost,stock,_,_ in result["ledger"]:
