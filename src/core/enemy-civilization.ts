@@ -7,7 +7,7 @@ function species(key:string):Civilization{
  for(const c of key)hash=(Math.imul(hash,31)+c.charCodeAt(0))>>>0;
  return (['machine','organic','crystal'] as const)[hash%3];
 }
-export interface EnemyBase {civilization?:Civilization;key:string;position:Position;mineral:number;workers:number;factories:number;research:number;production:number;units:Set<number>;headquarters?:number;debris?:Position[];occupiedBy?:string;destroyed:boolean}
+export interface EnemyBase {isolatedCycles?:number;civilization?:Civilization;key:string;position:Position;mineral:number;workers:number;factories:number;research:number;production:number;units:Set<number>;headquarters?:number;debris?:Position[];occupiedBy?:string;destroyed:boolean}
 // Passive production fills a reserve. Mining and conquest can exceed it.
 export const reserveLimit=240;
 export function passiveIncome(stock:number,workers:number,seconds:number){
@@ -112,13 +112,20 @@ export class EnemyCivilizations {
    if(this.attack){
      for(const a of bases){
        if(a.headquarters===undefined)continue;
-       let rival:EnemyBase|undefined,best=91**2;
+       let rival:EnemyBase|undefined,best=384**2;
        for(const b of bases){
          if(a===b||b.headquarters===undefined)continue;
          const d=(a.position.x-b.position.x)**2+(a.position.z-b.position.z)**2;
          if(d<=best){best=d;rival=b;}
        }
+       if(best>91**2){
+         const age=a.isolatedCycles=Math.min(18,(a.isolatedCycles??0)+cycles);
+         // Expand search in stages, keeping two defenders at home.
+         if(age<6||best>(age<12?192:age<18?288:384)**2)continue;
+         if([...a.units].filter(this.alive).length<4)continue;
+       }else a.isolatedCycles=0;
        if(rival?.headquarters===undefined)continue;
+       if(best>91**2)a.isolatedCycles=0;
        // Keep the rest on local defence, including reinforcements.
        let remaining=2;
        for(const id of a.units){

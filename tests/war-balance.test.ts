@@ -60,3 +60,64 @@ it.each([20261220,77,20261222])('conserves every mineral over 30 minutes across 
  expect(deposits.filter(d=>d.remaining===0)).toHaveLength(18);
  expect(deposits.every(d=>d.remaining>=0)).toBe(true);
 });
+
+import {Economy} from '../src/core/economy';
+import {World} from '../src/core/world';
+
+it.each([[192,6],[193,12],[288,12],[384,18]])('reaches %im after %i quiet cycles and restarts the cooldown',(x,cycles)=>{
+ const sent:number[]=[];
+ const make=()=>new EnemyCivilizations(()=>undefined,id=>id!==99,(id,target)=>{
+   expect(target).toBe(20);
+   sent.push(id);
+ });
+ const e=make();
+ e.register('a',{x:0,z:0});
+ e.register('b',{x,z:0});
+ const a=e.bases.get('a')!;
+ a.headquarters=10;
+ a.units=new Set([99,1,2,3,4]);
+ e.bases.get('b')!.headquarters=20;
+ for(let i=1;i<cycles;i++)e.stepWars(30);
+ expect(sent).toEqual([]);
+ const restored=make();
+ for(const [k,v] of structuredClone(e.bases))restored.bases.set(k,v);
+ restored.stepWars(30);
+ restored.stepWars(30);
+ expect(sent).toEqual([1,2]);
+});
+
+it('requires four living troops, respects the distance cap and prefers nearby targets',()=>{
+ const targets:number[]=[];
+ const e=new EnemyCivilizations(()=>undefined,id=>id!==99,(_,t)=>targets.push(t));
+ e.register('a',{x:0,z:0});
+ e.register('b',{x:385,z:0});
+ const a=e.bases.get('a')!,b=e.bases.get('b')!;
+ a.headquarters=10;b.headquarters=20;
+ a.units=new Set([1,2,3,4]);
+ e.stepWars(600);
+ expect(targets).toEqual([]);
+ b.position.x=181;
+ a.units=new Set([1,2,3,99]);
+ e.stepWars(30);
+ expect(targets).toEqual([]);
+ e.register('c',{x:90,z:0});
+ e.bases.get('c')!.headquarters=30;
+ e.stepWars(30);
+ expect(targets).toEqual([30,30]);
+ expect(a.isolatedCycles).toBe(0);
+});
+
+it('reroutes a blocked loaded worker without dropping or duplicating cargo',()=>{
+ const w=new World();
+ const id=w.spawn({x:0,z:0},4,.8);
+ w.spawn({x:3,z:0},0,1);
+ const eco=new Economy(w,[],{x:10,z:0});
+ eco.register(id);
+ const job=eco.jobs.get(id)!;
+ Object.assign(job,{cargo:10,kind:'mineral',phase:'return'});
+ for(let n=0;n<600;n++){
+   w.step(1/30);eco.step(1/30);
+   expect(eco.stock.mineral+job.cargo).toBe(110);
+ }
+ expect(job.cargo).toBe(0);
+});

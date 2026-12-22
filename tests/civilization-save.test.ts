@@ -37,7 +37,7 @@ it('round trips war state and rejects corrupt faction records',()=>{
   const p={...fixture('machine'),warSeconds:29,enemyBases:new Map<string,unknown>([['a',base],
     ['b',{...base,key:'b',destroyed:true,units:new Set<number>(),occupiedBy:'a',debris:[{x:2,z:1}]}]])};
   expect(decodeSave(encodeSave(p),validSnapshot)).toEqual(p);
-  for(const patch of [{civilization:'invalid'},{units:[]},{units:new Set([1])},{mineral:-1},{occupiedBy:'a'},
+  for(const patch of [{isolatedCycles:-1},{isolatedCycles:19},{isolatedCycles:1.5},{civilization:'invalid'},{units:[]},{units:new Set([1])},{mineral:-1},{occupiedBy:'a'},
     {debris:[null]},{debris:Array(9).fill({x:0,z:0})},{headquarters:3}]){
     expect(validSnapshot({...p,enemyBases:new Map([['a',{...base,...patch}]])})).toBe(false);
   }
