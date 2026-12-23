@@ -19,7 +19,7 @@ export class Reconstruction {
   this.pending=Array.isArray(state?.pending)?state.pending.filter(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)).map(p=>({...p})):[];
   this.active=new Set(Array.isArray(state?.active)?state.active.filter(id=>this.b.sites.get(id)?.kind==='turret'):[]);
  }
- get reserve(){return this.enabled&&this.pending.length?buildings.turret.cost:0;}
+ get reserve(){return this.enabled?Math.min(2,this.pending.length)*buildings.turret.cost:0;}
  get workerFloor(){
   if(!this.reserve)return 0;
   let miners=0;

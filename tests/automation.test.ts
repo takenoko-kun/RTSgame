@@ -55,6 +55,11 @@ it('holds one extra worker cost for long-haul light vehicle expansion only',()=>
   const id=w.spawn({x:45,z:z*2},5,.5);
   e.register(id);e.assign(id,1);
  }
+ e.stock.mineral=200;
+ for(const x of [-6,6]){
+  const turret=b.reserve('turret',{x,z:0})!;turret.complete=true;b.damage(turret.id,225);
+ }
+ expect(a.expansionReserve).toBe(0);
  e.stock.mineral=94;a.step(1);expect(p.queues.size).toBe(0);
  e.stock.mineral=95;a.step(1);expect(e.stock.mineral).toBe(60);
  expect(p.enqueue(fac.id,'light')).toBe(true);
@@ -63,4 +68,47 @@ it('holds one extra worker cost for long-haul light vehicle expansion only',()=>
  lights=3;expect(a.longHaulReserve).toBe(0);
  lights=4;e.extraDocks=[{x:100,z:0}];expect(a.longHaulReserve).toBe(0);
  e.extraDocks=[];a.rebuild.enabled=false;expect(a.longHaulReserve).toBe(0);
+});
+
+it('keeps a turret budget when expanding an established light fleet without blocking manual orders',()=>{
+ const w=new World(),e=new Economy(w,[],{x:0,z:0}),b=new Construction(w,e);
+ const f=new Facilities(b),p=new Production(f,()=>true);
+ let lights=5;
+ const a=new Automation(f,p,k=>k==='light'?lights:k==='worker'?6:0);
+ a.targets.worker=6;a.targets.light=8;a.rebuild.enabled=true;
+ e.stock.mineral=300;
+ const fac=b.reserve('factory',{x:0,z:0})!;fac.complete=true;
+ expect(a.expansionReserve).toBe(0);
+ const turret=b.reserve('turret',{x:6,z:0})!;turret.complete=true;
+ expect(a.expansionReserve).toBe(45);
+ e.stock.mineral=119;a.step(1);expect(p.queues.size).toBe(0);
+ e.stock.mineral=120;a.step(1);expect(e.stock.mineral).toBe(85);
+ expect(p.enqueue(fac.id,'light')).toBe(true);
+ expect(e.stock.mineral).toBe(50);
+ lights=4;expect(a.expansionReserve).toBe(0);
+ lights=5;a.rebuild.enabled=false;expect(a.expansionReserve).toBe(0);
+});
+
+it('protects both turret costs through a simultaneous loss while enemies block rebuilding',()=>{
+ const w=new World(),e=new Economy(w,[],{x:0,z:0}),b=new Construction(w,e);
+ const f=new Facilities(b),p=new Production(f,()=>true);
+ const a=new Automation(f,p,k=>k==='light'?4:k==='worker'?6:0);
+ a.targets.worker=6;a.targets.light=8;a.rebuild.enabled=true;
+ e.stock.mineral=300;
+ const fac=b.reserve('factory',{x:0,z:0})!;fac.complete=true;
+ const pair=[-6,6].map(x=>b.reserve('turret',{x,z:0})!);
+ for(const t of pair){t.complete=true;b.damage(t.id,225);}
+ expect(a.expansionReserve+a.workerReserve).toBe(90);
+ e.stock.mineral=116;a.step(1);
+ expect(p.queues.size).toBe(0);
+ for(const t of pair)b.damage(t.id,75);
+ const enemy=w.spawn({x:0,z:6},4,.5);
+ e.threats=new Map([[enemy,{hp:100,range:10,damage:10,team:2}]]);
+ e.register(w.spawn({x:3,z:0},4,.5));
+ a.step(1);a.step(1);
+ expect(a.rebuild.reserve).toBe(90);
+ expect(e.stock.mineral).toBe(116);
+ e.threats=undefined;a.step(1);
+ expect(e.stock.mineral).toBe(71);
+ expect(a.rebuild.reserve).toBe(45);
 });

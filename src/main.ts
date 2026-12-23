@@ -268,7 +268,7 @@ rebuildToggle.onchange=()=>{automation.rebuild.enabled=rebuildToggle.checked;upd
 const rebuildLabel=document.createElement('label');
 rebuildLabel.append(rebuildToggle,'破壊された砲台を自動再建（鉱物45／基）');
 targets.append(reserveLabel,rebuildLabel);
-rebuildLabel.title='作業機目標があり、遠方鉱床の担当が3台以上、軽装甲車が4台以上のとき、軽装甲車の自動生産では作業機1台分を追加確保します。';
+rebuildLabel.title='作業機目標を設定すると、軽装甲車の自動生産で追加の鉱物を確保します。軽装甲車5台以上で完成砲台がある場合は再建1基分、4台以上で遠方採掘3台以上なら作業機1台分。両方に該当するときは多い方を確保します。距離100以上の鉱物担当がいない場合、軽装甲車4台以上でHP25％以下の砲台が2基ある場合、合計2基分を確保します。';
 const queueStatus=document.createElement('span');controls.append(queueStatus);
 const priorityPanel=document.createElement('div');priorityPanel.className='priorities';controls.append(priorityPanel);
 for(const [kind,label] of [['mineral','鉱物'],['energy','エネルギー'],['rare','希少鉱石']] as const){const l=document.createElement('label');l.textContent=label+'優先 ';const select=document.createElement('select');for(let i=0;i<=3;i++)select.add(new Option(['停止','低','中','高'][i],String(i)));select.value=String(economy.priorities[kind]);select.onchange=()=>{economy.setPriority(kind,Number(select.value));select.blur();};l.append(select);priorityPanel.append(l);}

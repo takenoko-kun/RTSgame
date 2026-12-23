@@ -1,3 +1,4 @@
+import {buildings} from './construction';
 import {Reconstruction} from './reconstruction';
 import {Facilities} from './facilities';
 import {Production,products,factoryFor,type Product} from './production';
@@ -15,8 +16,7 @@ export class Automation {
  readonly rebuild:Reconstruction;
  constructor(readonly facilities:Facilities,readonly production:Production,readonly count:(kind:Product)=>number){this.rebuild=new Reconstruction(facilities.construction);}
  get workerReserve(){return Math.min(2,this.targets.worker)*this.production.profile('worker').cost;}
- get longHaulReserve(){
-  if(!this.rebuild.enabled||!this.workerReserve||this.count('light')<4)return 0;
+ private hasLongHaul(minimum:number){
   const e=this.facilities.construction.economy;
   let carriers=0;
   for(const j of e.jobs.values()){
@@ -24,10 +24,21 @@ export class Automation {
    const d=e.deposits.find(d=>d.id===j.deposit&&d.kind==='mineral');
    if(!d)continue;
    const dock=e.nearestDock(d.position);
-   if(Math.hypot(d.position.x-dock.x,d.position.z-dock.z)>=100&&++carriers>=3)
-    return this.production.profile('worker').cost;
+   if(Math.hypot(d.position.x-dock.x,d.position.z-dock.z)>=100&&++carriers>=minimum)return true;
   }
-  return 0;
+  return false;
+ }
+ get longHaulReserve(){
+  if(!this.rebuild.enabled||!this.workerReserve||this.count('light')<4)return 0;
+  return this.hasLongHaul(3)?this.production.profile('worker').cost:0;
+ }
+ get expansionReserve(){
+  if(!this.rebuild.enabled||!this.workerReserve)return 0;
+  const lights=this.count('light');
+  if(lights>=4&&!this.hasLongHaul(1)&&this.facilities.completed.filter(s=>s.kind==='turret'&&s.hp<=s.maxHp/4).length>=2)
+   return 2*buildings.turret.cost-this.workerReserve;
+  if(lights<5)return 0;
+  return this.facilities.completed.some(s=>s.kind==='turret')?buildings.turret.cost:0;
  }
  step(dt:number){
   if(!Number.isFinite(dt)||dt<=0)return;
@@ -51,7 +62,7 @@ export class Automation {
    const queued=[...this.production.queues.values()].flat().filter(o=>o.kind===kind).length;
    if(this.count(kind)+queued>=this.targets[kind])continue;
    // Keep enough automatic miners to recover even if the last turret falls.
-   const protectedOre=kind==='worker'?this.rebuild.workerFloor:reserve+(kind==='light'?this.longHaulReserve:0);
+   const protectedOre=kind==='worker'?this.rebuild.workerFloor:reserve+(kind==='light'?Math.max(this.longHaulReserve,this.expansionReserve):0);
    if(stock.mineral<this.production.profile(kind).cost+protectedOre)continue;
    if(this.facilities.population+[...this.production.queues.values()].reduce((n,q)=>n+q.length,0)>=this.facilities.populationCap)break;
    const f=vehicles.filter(s=>(kind!=='worker'||!this.facilities.construction.economy.inDanger(s.position,4))&&s.kind===factoryFor(kind)&&(this.production.queues.get(s.id)?.length??0)<20).sort((a,b)=>(this.production.queues.get(a.id)?.length??0)-(this.production.queues.get(b.id)?.length??0))[0];
