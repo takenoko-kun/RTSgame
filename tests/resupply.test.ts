@@ -180,3 +180,24 @@ it('dispatches a third miner only for long supply lines with a low stock and six
   expect(e.stock.mineral).toBe(stock);
  }
 });
+
+it('routes a lone returning miner around a stationary escort after two stalled checks',()=>{
+ const w=new World([],100),e=new Economy(w,[],{x:0,z:0});
+ const id=w.spawn({x:40,z:0},5,.5);
+ w.spawn({x:37,z:0},0,1);
+ e.register(id);
+ const j=e.jobs.get(id)!;
+ Object.assign(j,{phase:'return',cargo:10,kind:'mineral'});
+ for(let n=0;n<60;n++){
+  w.positions.get(id)!.x=40+n%2*1.2;
+  e.step(1);
+ }
+ expect(w.motions.get(id)!.target!.z).toBeCloseTo(0);
+ w.positions.get(id)!.x=40;e.step(1);
+ const target=w.motions.get(id)!.target!;
+ expect(Math.abs(target.z)).toBeGreaterThan(3);
+ expect(w.canStepTo(id,target)).toBe(true);
+ expect(e.stock.mineral).toBe(100);expect(j.cargo).toBe(10);
+ for(let n=0;n<400;n++){w.step(.05);e.step(.05);}
+ expect(e.stock.mineral).toBe(110);expect(j.cargo).toBe(0);
+});

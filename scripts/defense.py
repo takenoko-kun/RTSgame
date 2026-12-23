@@ -86,10 +86,11 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         assert not errors,errors
         browser.close()
         sys.exit(0)
-    tick="""([mode,seconds,guardLimit,rebuild,replay])=>{
+    tick="""([mode,seconds,guardLimit,rebuild,replay,solo])=>{
       const {world:w,combat:c,economy:m,raids:r,siege:s,enemyCivilizations:e,construction:b,production:p,defense:d,facilities:f}=trial;
       // Keep the old simulation until the start of the seed 77 delivery stall.
-      const detour=m.clearReturnLane;
+      const detour=m.clearReturnLane,soloRoute=m.detourSolo;
+      if(solo)m.detourSolo=()=>{};
       if(replay)m.clearReturnLane=()=>{};
       if(mode==="escape"){m.resupply=()=>undefined;mode="late"}
       if(mode.endsWith("-population")){r.friendlyCount=()=>f.population;mode=mode.slice(0,-11)}
@@ -137,7 +138,7 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
       b.reserve=(kind,...args)=>{const site=reserveSite(kind,...args);if(site&&kind==="turret")rebuilt.push([time,site.id,site.position]);return site};
       const destroyed=[],damageSite=b.damage.bind(b);
       b.damage=(id,amount)=>{const site=b.sites.get(id),ok=damageSite(id,amount);if(ok&&!b.sites.has(id))destroyed.push([time,site.kind,site.position,m.stock.mineral]);return ok};
-      const ledger=[],waves=[],log=[],losses=[],damage=c.onDamage;
+      const turretSeconds=[0,0,0],ledger=[],waves=[],log=[],losses=[],damage=c.onDamage;
       let time=0;
       c.onDamage=(a,id,h,t)=>{
         if(m.jobs.has(id)&&c.fighters.get(id)?.hp===0){
@@ -147,6 +148,7 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         damage(a,id,h,t);
       };
       for(let n=0;n<seconds*30;n++){
+        if(solo&&n===4260*30)m.detourSolo=soloRoute;
         if(replay&&n===3060*30)m.clearReturnLane=detour;
         const before=m.stock.mineral;
         if((mode==='build'||mode==='mine')&&n%30===0){
@@ -205,12 +207,13 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
         }
         d.step(dt);c.step(dt);s.step(dt);shots ||= d.angles.size>0;
         peak=Math.max(peak,f.population);
+        if(n>=4860*30&&n%30===29)turretSeconds[Math.min(2,f.completed.filter(v=>v.kind==="turret"&&f.efficiencyFor(v.id)>0).length)]++;
         if(n%1800===1799||!s.headquarters.hp)ledger.push([(n+1)/30,mined,spent,m.stock.mineral,m.jobs.size,losses.length]);
         if(n%1800===1799||!s.headquarters.hp)log.push([(n+1)/30,r.wave,s.headquarters.hp,f.population,m.stock.mineral,r.enemyCount()]);
         if(!s.headquarters.hp)break;
       }
       const mines=m.deposits.filter(v=>v.kind==='mineral'&&v.remaining&&m.canMine(v)).map(v=>[v.id,Math.round(v.position.x),Math.round(v.position.z),v.remaining]).sort((a,b)=>Math.hypot(a[1],a[2])-Math.hypot(b[1],b[2])).slice(0,3);
-      return {purchases,waits,rebuilt,destroyed,ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+      return {turretSeconds,purchases,waits,rebuilt,destroyed,ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
     }"""
     mode=os.getenv('MODE','build')
     assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","mixed","late","escape","managed","guarded","bare-population","build-population","pair-population")
@@ -220,11 +223,24 @@ window.trial={selected,targetFields,automation,escort,meshes,spawnUnit,notificat
     assert guardLimit in (1,2)
     replay=os.getenv("REPLAY_JAM")=="1"
     if replay: assert mode=="guarded" and seed==77 and guardLimit==1 and rebuild and seconds>=3660
-    result=page.evaluate(tick,[mode,seconds,guardLimit,rebuild,replay])
+    solo=os.getenv("REPLAY_SOLO")=="1"
+    if solo: assert not replay and mode=="guarded" and seed==77 and guardLimit==2 and rebuild and seconds>=5460
+    result=page.evaluate(tick,[mode,seconds,guardLimit,rebuild,replay,solo])
     print(seed,mode,result,flush=True)
     assert result["initial"]+result["mined"]-result["spent"]==result["balance"]
     for _,income,cost,stock,_,_ in result["ledger"]:
         assert result["initial"]+income-cost==stock and stock>=0
+    if solo:
+        assert result["ledger"][70][1:4]==[1112, 1155, 57]
+        assert result["ledger"][80][1]-result["ledger"][70][1]>30
+        assert result["ledger"][90][1]>result["ledger"][80][1]
+    if mode=="guarded" and seconds==5460 and rebuild and not solo and (seed,dx,dz) in [(77,2,1),(20261220,0,0),(20261222,-2,1)]:
+        end=result["log"][-1]
+        assert end[:2]==[5460,45] and end[2]>0 and end[5]==0
+        assert sum(result["turretSeconds"])==600 and result["workers"]>0
+        if seed==77 and guardLimit==2:
+            assert result["ledger"][80][1]-result["ledger"][70][1]>30
+            assert result["ledger"][90][1]>result["ledger"][80][1]
     if replay:
         assert result["ledger"][50][1:4]==[1139,1190,49]
         assert result["ledger"][60][1]-result["ledger"][50][1]>20

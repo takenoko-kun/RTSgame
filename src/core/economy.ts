@@ -19,7 +19,7 @@ export class Economy {
  manual(id:Entity){const j=this.jobs.get(id);if(j){this.fleeing.delete(j);j.auto=false;j.phase='idle';j.deposit=null;j.timer=0;}}
  assign(id:Entity,deposit:number){const j=this.jobs.get(id);if(!j||!this.deposits.some(d=>d.id===deposit&&this.canMine(d)))return;this.fleeing.delete(j);j.auto=true;j.deposit=deposit;j.phase='idle';j.timer=0;}
  private progress=new WeakMap<Job,{x:number;z:number;elapsed:number;attempt:number}>();
- private returns=new WeakMap<Job,{best:number,elapsed:number}>();
+ private returns=new WeakMap<Job,{best:number,elapsed:number,blocked?:boolean}>();
  private clearReturnLane(id:Entity,j:Job,pos:Position,dock:Position,dt:number){
   const gap=distance(pos,dock),trip=this.returns.get(j);
   if(gap<=30){this.returns.delete(j);return;}
@@ -34,10 +34,25 @@ export class Economy {
    for(const turn of [0,.5,-.5,1,-1,1.5,-1.5,2,-2]){
     const goal={x:pos.x+6*Math.cos(away+turn),z:pos.z+6*Math.sin(away+turn)};
     if(!this.world.canStepTo(id,goal)||this.inDanger(goal,0))continue;
+    trip.blocked=false;
     this.progress.delete(j);
     this.world.move(id,goal);
     return;
    }
+  }
+  // A lone carrier can orbit its escort without coming any closer to home.
+  if(!trip.blocked){trip.blocked=true;return;}
+  trip.blocked=false;
+  this.detourSolo(id,j,pos,dock);
+ }
+ private detourSolo(id:Entity,j:Job,pos:Position,dock:Position){
+  const heading=Math.atan2(dock.z-pos.z,dock.x-pos.x);
+  for(const turn of [0,.65,-.65,1,-1,1.4,-1.4,1.9,-1.9,2.4,-2.4]){
+   const goal={x:pos.x+8*Math.cos(heading+turn),z:pos.z+8*Math.sin(heading+turn)};
+   if(!this.world.canStepTo(id,goal)||this.inDanger(goal,0))continue;
+   this.progress.delete(j);
+   this.world.move(id,goal);
+   return;
   }
  }
  private approach(id:Entity,p:Position,range:number,dt:number):boolean{
