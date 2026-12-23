@@ -31,11 +31,61 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
       }
       Object.assign(p,home);syncEnemyBases();
     }""",[dx,dz])
+    if os.getenv('MODE')=='hud-ui':
+        def command(name):
+            page.locator('.cmd').get_by_text(name,exact=True).click()
+        def tab(name):
+            page.locator('.tabs').get_by_text(name,exact=True).click()
+        if page.get_by_text('スキップ',exact=True).is_visible():
+            page.get_by_text('スキップ',exact=True).click()
+        command('作業機')
+        assert page.evaluate('trial.selected.size===1')
+        command('移動')
+        page.mouse.click(430,520)
+        assert page.evaluate('trial.world.motions.get([...trial.selected][0]).target!==null')
+        command('停止')
+        assert page.evaluate('!trial.world.motions.get([...trial.selected][0]).target')
+        command('自動作業')
+        assert page.evaluate('trial.economy.jobs.get([...trial.selected][0]).auto')
+        command('建築')
+        page.get_by_label('建築の種類').select_option('turret')
+        page.keyboard.press('Escape')
+        assert page.locator('.controls').is_hidden()
+        # Provide a completed factory while paused, then exercise the real production UI.
+        factory=page.evaluate("""()=>{
+          const s=trial.construction.reserve('factory',{x:-8,z:6});
+          s.complete=true;trial.facilities.sync();return s.id;
+        }""")
+        command('拠点')
+        tab('生産')
+        page.get_by_label('管理する施設').select_option(str(factory))
+        page.get_by_label('生産ユニット').select_option('worker')
+        page.get_by_text('選択施設で生産',exact=True).click()
+        assert page.evaluate('id=>trial.production.queues.get(id)?.length===1',factory)
+        page.get_by_text('先頭生産取消',exact=True).click()
+        assert page.evaluate('id=>!trial.production.queues.get(id)?.length',factory)
+        tab('施設')
+        assert page.get_by_label('管理する施設').input_value()==str(factory)
+        page.keyboard.press('Escape')
+        command('メニュー')
+        page.get_by_label('不透明度').fill('75')
+        assert page.locator('.dock').evaluate("e=>getComputedStyle(e).opacity==='0.75'")
+        page.get_by_label('UIサイズ').fill('85')
+        page.get_by_text('鑑賞モード（F8）',exact=True).click()
+        assert page.locator('.dock').is_hidden()
+        page.keyboard.press('Escape')
+        assert page.locator('.dock').is_visible()
+        assert not errors,errors
+        print('HUD selection, movement, stop, auto work, placement cancel and production OK')
+        browser.close()
+        sys.exit(0)
     if os.getenv('MODE')=='escort-ui':
         guard=page.evaluate("""()=>{
           const id=[...trial.combat.fighters].find(([,f])=>f.team===1&&f.damage>0)[0];
           trial.selected.clear();trial.selected.add(id);return id;
         }""")
+        page.locator('.nav').get_by_text('部隊',exact=True).click()
+        page.locator('.tabs').get_by_text('戦術',exact=True).click()
         page.get_by_label('戦闘姿勢',exact=True).select_option('escort')
         page.get_by_text('戦闘姿勢を適用',exact=True).evaluate('(b)=>b.click()')
         page.evaluate("""()=>{
@@ -43,6 +93,7 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
           input.value='6';input.dispatchEvent(new Event('change'));
         }""")
         assert page.evaluate("id=>trial.combat.stances.get(id)==='escort'&&trial.automation.targets.worker===6",guard)
+        page.locator('.tabs').get_by_text('自動生産',exact=True).click()
         page.get_by_label('破壊された砲台を自動再建',exact=False).evaluate('(b)=>b.click()')
         page.evaluate('''()=>{
           const b=trial.construction;
