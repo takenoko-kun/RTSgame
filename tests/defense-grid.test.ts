@@ -14,3 +14,14 @@ it('turret selects nearest enemy across cells and retains last inserted tie',()=
  d.step(1);expect([...c.shots.values()][0]?.target).toBe(b);
  d.step(.1);expect(c.shots.size).toBe(1);
 });
+it('covers the outer flank through 16 units and rejects targets past the boundary',()=>{
+ const w=new World([],100),c=new Combat(w),b=new Construction(w,new Economy(w,[],{x:0,z:0}));
+ const d=new Defense(new Facilities(b),c);
+ b.reserve('turret',{x:0,z:8})!.complete=true;
+ const stats={maxHp:100,damage:1,range:10,cooldown:5,projectileSpeed:5,team:2};
+ c.register(w.spawn({x:16.1,z:8},0),stats);
+ d.step(1);expect(c.shots.size).toBe(0);
+ const id=w.spawn({x:-16,z:8},0);
+ c.register(id,stats);d.step(.1);
+ expect([...c.shots.values()][0]?.target).toBe(id);
+});

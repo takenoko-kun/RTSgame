@@ -8,6 +8,7 @@ export class Economy {
  readonly jobs=new Map<Entity,Job>();
  canMine:(d:Deposit)=>boolean=()=>true;
  researchBonus=1;
+ readonly longHaulCapacity=13;
  onDelivery:(id:Entity,amount:number)=>void=()=>{};
  extraDocks:Position[]=[];
  nearestDock(pos:Position){return [this.dock,...this.extraDocks].filter(p=>this.world.clear(p,.8)).sort((a,b)=>distance(pos,a)-distance(pos,b))[0]??this.dock;}
@@ -260,7 +261,11 @@ export class Economy {
    }
    j.phase='travel';if(!this.approach(id,d.position,3,dt))continue;
    const m=this.world.motions.get(id)!;m.target=null;m.path=[];this.trips.delete(j);j.phase='gather';j.timer+=dt*this.researchBonus;
-   if(j.timer>=2){j.timer=0;const amount=d.renewable?10:Math.min(10,d.remaining);if(!d.renewable)d.remaining-=amount;j.cargo=amount;j.kind=d.kind;j.phase='return';}
+   if(j.timer>=2){
+    j.timer=0;
+    // Amortize distant mineral trips without creating extra ore.
+    const capacity=d.kind==='mineral'&&!d.renewable&&distance(d.position,this.nearestDock(d.position))>=100?this.longHaulCapacity:10;
+    const amount=d.renewable?10:Math.min(capacity,d.remaining);if(!d.renewable)d.remaining-=amount;j.cargo=amount;j.kind=d.kind;j.phase='return';}
   }
  }
 }

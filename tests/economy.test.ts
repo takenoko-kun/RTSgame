@@ -52,3 +52,16 @@ it('does not flee farther away when a pursuer blocks the dock',()=>{
  expect(Math.hypot(goal.x,goal.z)).toBeLessThanOrEqual(25);
  expect(Math.hypot(goal.x-20,goal.z)).toBeGreaterThan(5);
 });
+
+it.each([[99,20,10,0],[100,20,13,0],[120,7,7,0],[120,20,10,110]])(
+ 'loads finite minerals by nearest dock distance at x=%i with %i left',
+ (x,remaining,load,extra)=>{
+  const w=new World([],200),position={x,z:0},id=w.spawn({...position},5,.5);
+  const d:Deposit={id:1,kind:'mineral',position,remaining,renewable:false};
+  const e=new Economy(w,[d],{x:0,z:0});
+  if(extra)e.extraDocks.push({x:extra,z:0});
+  e.register(id);e.step(2);
+  expect(e.jobs.get(id)?.cargo).toBe(load);
+  expect(d.remaining).toBe(remaining-load);
+  expect(e.stock.mineral).toBe(100);
+ });
