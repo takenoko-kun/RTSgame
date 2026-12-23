@@ -88,3 +88,23 @@ it('allows surplus ore to fund workers even while the old footprint is occupied'
  expect(a.rebuild.workerFloor).toBe(0);
  expect(e.stock.mineral).toBe(25);
 });
+
+import {Combat} from '../src/core/combat';
+import {Repair} from '../src/core/repair';
+it('stops emergency repairs before spending the replacement budget',()=>{
+ const {w,b,e,id,site}=setup(),repair=new Repair(b,new Combat(w));
+ repair.reserve=()=>85;
+ site.hp=30;e.stock.mineral=86;
+ repair.step(.5);expect(repair.jobs.get(id)).toBe(-site.id);
+ repair.step(.5);repair.step(.5);
+ expect(site.hp).toBe(35);expect(e.stock.mineral).toBe(85);
+ expect(e.jobs.get(id)?.auto).toBe(true);
+});
+it('releases an automatic repairer under fire and respects manual work',()=>{
+ const {w,b,e,id,site,threats}=setup(),repair=new Repair(b,new Combat(w));
+ repair.reserve=()=>85;site.hp=30;
+ repair.step(.5);e.threats=threats;repair.step(.5);
+ expect(repair.jobs.has(id)).toBe(false);expect(site.hp).toBe(30);
+ e.manual(id);repair.jobs.set(id,-site.id);e.stock.mineral=1;
+ repair.step(.5);expect(site.hp).toBe(35);
+});
