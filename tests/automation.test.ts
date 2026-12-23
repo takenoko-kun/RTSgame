@@ -62,6 +62,7 @@ it('holds one extra worker cost for long-haul light vehicle expansion only',()=>
  expect(a.expansionReserve).toBe(0);
  e.stock.mineral=94;a.step(1);expect(p.queues.size).toBe(0);
  e.stock.mineral=95;a.step(1);expect(e.stock.mineral).toBe(60);
+ expect(a.expansionReserve).toBe(45); // The queued fifth vehicle counts on a long haul.
  expect(p.enqueue(fac.id,'light')).toBe(true);
  expect(e.stock.mineral).toBe(25);
  p.crystal=true;expect(a.longHaulReserve).toBe(22);

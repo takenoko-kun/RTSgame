@@ -102,7 +102,7 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
       // Historical jam fixtures must use their original purchasing policy.
       if(replay||solo){
         c.raidGoal=()=>undefined;
-        d.range=14;
+        d.range=14;d.adaptiveAmmo=false;
         m.longHaulCapacity=10;
       }
       if(replay||solo)Object.defineProperty(automation,"expansionReserve",{value:0,configurable:true});
@@ -146,9 +146,13 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
       b.reserve=(kind,...args)=>{const site=reserveSite(kind,...args);if(site&&kind==="turret")rebuilt.push([time,site.id,site.position]);return site};
       const destroyed=[],damageSite=b.damage.bind(b);
       b.damage=(id,amount)=>{const site=b.sites.get(id),ok=damageSite(id,amount);if(ok&&!b.sites.has(id))destroyed.push([time,site.kind,site.position,m.stock.mineral]);return ok};
-      let repairCost=0;const impacts=[],finalTurrets=[0,0,0],contacts=[],health=[],lastTurrets=[0,0,0],hqHits=[],lateTurrets=[0,0,0],turretSeconds=[0,0,0],ledger=[],waves=[],log=[],losses=[],damage=c.onDamage;
+      let repairCost=0;const nextTurrets=[0,0,0],vehicleLosses=[],impacts=[],finalTurrets=[0,0,0],contacts=[],health=[],lastTurrets=[0,0,0],hqHits=[],lateTurrets=[0,0,0],turretSeconds=[0,0,0],ledger=[],waves=[],log=[],losses=[],damage=c.onDamage;
       let time=0;
       c.onDamage=(a,id,h,t)=>{
+        if(c.fighters.get(id)?.hp===0&&c.fighters.get(id).team===1&&meshes.get(id)?.userData.kind==='light'){
+          const pos=w.positions.get(id);
+          vehicleLosses.push([time,r.wave,id,c.stances.get(id),Math.round(pos.x),Math.round(pos.z),m.stock.mineral]);
+        }
         if(m.jobs.has(id)&&c.fighters.get(id)?.hp===0){
           const pos=w.positions.get(id);
           losses.push([time,id,a,t,Math.round(pos.x),Math.round(pos.z),m.jobs.get(id).phase]);
@@ -236,13 +240,13 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
         }
         shots ||= d.angles.size>0;
         peak=Math.max(peak,f.population);
-        if(n>=4860*30&&n%30===29)(n>=6660*30?finalTurrets:n>=6060*30?lastTurrets:n>=5460*30?lateTurrets:turretSeconds)[Math.min(2,f.completed.filter(v=>v.kind==="turret"&&f.efficiencyFor(v.id)>0).length)]++;
+        if(n>=4860*30&&n%30===29)(n>=7260*30?nextTurrets:n>=6660*30?finalTurrets:n>=6060*30?lastTurrets:n>=5460*30?lateTurrets:turretSeconds)[Math.min(2,f.completed.filter(v=>v.kind==="turret"&&f.efficiencyFor(v.id)>0).length)]++;
         if(n%1800===1799||!s.headquarters.hp)ledger.push([(n+1)/30,mined,spent,m.stock.mineral,m.jobs.size,losses.length]);
         if(n%1800===1799||!s.headquarters.hp)log.push([(n+1)/30,r.wave,s.headquarters.hp,f.population,m.stock.mineral,r.enemyCount()]);
         if(!s.headquarters.hp)break;
       }
       const mines=m.deposits.filter(v=>v.kind==='mineral'&&v.remaining&&m.canMine(v)).map(v=>[v.id,Math.round(v.position.x),Math.round(v.position.z),v.remaining]).sort((a,b)=>Math.hypot(a[1],a[2])-Math.hypot(b[1],b[2])).slice(0,3);
-      return {impacts,finalTurrets,repairCost,contacts,health,lastTurrets,hqHits,lateTurrets,turretSeconds,purchases,waits,rebuilt,destroyed,ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+      return {nextTurrets,vehicleLosses,impacts,finalTurrets,repairCost,contacts,health,lastTurrets,hqHits,lateTurrets,turretSeconds,purchases,waits,rebuilt,destroyed,ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
     }"""
     mode=os.getenv('MODE','build')
     assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","mixed","late","escape","managed","guarded","bare-population","build-population","pair-population")
@@ -264,12 +268,14 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
         assert result["ledger"][70][1:4]==[1112, 1155, 57]
         assert result["ledger"][80][1]-result["ledger"][70][1]>30
         assert result["ledger"][90][1]>result["ledger"][80][1]
-    if mode=="guarded" and seconds==7260 and maintenance and rebuild and not solo and not replay and (seed,dx,dz) in [(77,2,1),(20261220,0,0),(20261222,-2,1)]:
+    if mode=="guarded" and seconds in (7260,7860) and maintenance and rebuild and not solo and not replay and (seed,dx,dz) in [(77,2,1),(20261220,0,0),(20261222,-2,1)]:
         end=result["log"][-1]
-        assert end[:2]==[7260,60] and end[2]>0 and end[5]==0
+        assert end[:2]==[seconds,(seconds-60)//120] and end[2]>0 and end[5]==0
         assert sum(result["finalTurrets"])==600 and result["workers"]>0
-        assert len(result["health"])==len(result["ledger"])==121
-        for i in (110,120):
+        assert len(result["health"])==len(result["ledger"])==seconds//60
+        if seconds==7860:
+            assert sum(result["nextTurrets"])==600
+        for i in range(110,len(result["ledger"]),10):
             a,b=result["ledger"][i-10],result["ledger"][i]
             repair=result["health"][i][0]-result["health"][i-10][0]
             production=sum(cost for t,_,cost in result["purchases"] if a[0]<=t<b[0])

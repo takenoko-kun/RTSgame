@@ -37,7 +37,11 @@ export class Automation {
   const lights=this.count('light');
   if(lights>=4&&!this.hasLongHaul(1)&&this.facilities.completed.filter(s=>s.kind==='turret'&&s.hp<=s.maxHp/4).length>=2)
    return 2*buildings.turret.cost-this.workerReserve;
-  if(lights<5)return 0;
+  if(lights<5){
+   if(!this.hasLongHaul(1))return 0;
+   const incoming=[...this.production.queues.values()].flat().filter(o=>o.kind==='light').length;
+   if(lights+incoming<5)return 0;
+  }
   return this.facilities.completed.some(s=>s.kind==='turret')?buildings.turret.cost:0;
  }
  step(dt:number){
