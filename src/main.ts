@@ -1,3 +1,4 @@
+import {distribute} from './core/distribute';
 import {MiningEscort} from './core/escort';
 import {difficultyPresets,restoreDifficulty,rescaleEnemy,type Difficulty} from './core/difficulty';
 let difficulty:Difficulty={...difficultyPresets.normal};
@@ -183,7 +184,7 @@ const production=new Production(facilities,(kind,p,order)=>{const r=stats[kind].
  for(let i=0;i<16;i++){
  const offset=rally?(i%2?1:-1)*Math.ceil(i/2):i;
  const a=facing+offset*Math.PI/8,k=(2+r+.8)/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)));const x=p.x+Math.cos(a)*k,z=p.z+Math.sin(a)*k;if(!world.clear({x,z},r))continue;if([...world.positions].some(([id,q])=>Math.hypot(q.x-x,q.z-z)<r+world.radii.get(id)!))continue;if(rally&&movementProfile(civilization,kind,1)!=='air'&&world.clear(rally,r)&&!world.route({x,z},rally,r))continue;
- const id=spawnUnit({kind,x,z});if(order?.squad!==undefined)squads.groups.get(order.squad)?.members.add(id);if(order?.rally){economy.manual(id);combat.clearOrder(id);world.move(id,order.rally);}return true;}return false;});
+ const id=spawnUnit({kind,x,z});if(order?.squad!==undefined)squads.groups.get(order.squad)?.members.add(id);if(order?.rally){economy.manual(id);combat.clearOrder(id);const slot=distribute(world,[id],order.rally).get(id);if(slot)world.move(id,slot);}return true;}return false;});
 const reinforcement=new Reinforcement(squads,production,id=>meshes.get(id)?.userData.kind);
 const automation=new Automation(facilities,production,kind=>[...meshes.values()].filter(g=>g.userData.kind===kind&&g.userData.team===1).length);
 repair.reserve=()=>automation.rebuild.enabled&&automation.workerReserve
@@ -231,7 +232,7 @@ let recoveryElapsed=0;function stepRecovery(dt:number){recoveryElapsed+=dt;if(re
 let recoverySignature='';function refreshRecovery(){revivalStatus.textContent='復活予約 '+revivalQueue.size+'件'+(revivalQueue.size?' / '+Math.floor((revivalQueue.values().next().value??0)*100)+'%':'');const ids=[...recovery.remains].filter(([,r])=>r.recovered).map(([id])=>id);const sig=ids.join(',');if(sig===recoverySignature)return;recoverySignature=sig;const old=recoveredSelect.value;recoveredSelect.replaceChildren(...ids.map(id=>new Option(progression.individuals.get(id)?.name??String(id),String(id))));if(ids.includes(Number(old)))recoveredSelect.value=old;}
 
 const orderPanel=document.createElement('div');controls.append(orderPanel);const orderList=document.createElement('select');orderList.setAttribute('aria-label','行動予約一覧');orderPanel.append(orderList);
-let patrolMode=false;const patrolButton=document.createElement('button');patrolButton.textContent='巡回地点指定 (P)';orderPanel.append(patrolButton);patrolButton.onclick=()=>{patrolMode=!patrolMode;patrolButton.blur();};const repeatButton=document.createElement('button');repeatButton.textContent='予約繰り返し';orderPanel.append(repeatButton);repeatButton.onclick=()=>{const on=![...selected].every(id=>orders.repeating.has(id));for(const id of selected)orders.setRepeat(id,on);repeatButton.blur();};
+let patrolMode=false;const patrolButton=document.createElement('button');patrolButton.textContent='巡回地点指定 (P)';orderPanel.append(patrolButton);patrolButton.onclick=()=>{togglePatrol();patrolButton.blur();};const repeatButton=document.createElement('button');repeatButton.textContent='予約繰り返し';orderPanel.append(repeatButton);repeatButton.onclick=()=>{const on=![...selected].every(id=>orders.repeating.has(id));for(const id of selected)orders.setRepeat(id,on);repeatButton.blur();};
 let orderSignature='';
 function refreshOrders(){patrolButton.setAttribute('aria-pressed',String(patrolMode));repeatButton.setAttribute('aria-pressed',String(selected.size>0&&[...selected].every(id=>orders.repeating.has(id))));const id=selected.size===1?[...selected][0]:undefined;const q=id===undefined?[]:orders.queues.get(id)??[];const signature=JSON.stringify([id,q]);if(signature===orderSignature)return;orderSignature=signature;const old=orderList.value;orderList.replaceChildren(new Option('行動予約 '+q.length+'件',''));q.forEach((o,i)=>orderList.add(new Option((i+1)+'. '+({move:'移動',attack:'攻撃',gather:'採集',build:'建築',repair:'修理'}[o.kind])+(o.kind==='move'?' '+Math.round(o.position.x)+','+Math.round(o.position.z):' #'+Math.abs(o.target)),String(i))));orderList.value=old;if(orderList.selectedIndex<0)orderList.selectedIndex=0;}
 for(const [label,delta] of [['↑',-1],['↓',1],['取消',0]] as const){const b=document.createElement('button');b.textContent=label;orderPanel.append(b);b.onclick=()=>{if(selected.size!==1||orderList.value==='')return;const id=[...selected][0],i=Number(orderList.value);if(delta)orders.reorder(id,i,delta);else orders.cancel(id,i);refreshOrders();b.blur();};}
@@ -301,21 +302,11 @@ canvas.addEventListener('pointerdown',e=>{
   const hit=ray.intersectObjects([ground,...terrain.meshes.values()])[0];
   if(!hit)return;
   const pos=hit.point;
-  if(key==='移動'){
-   const ids=Array.from(selected),cols=Math.ceil(Math.sqrt(ids.length));
-   ids.forEach((id,i)=>{
-    const point={x:pos.x+(i%cols-(cols-1)/2)*2,z:pos.z+Math.floor(i/cols)*2};
-    if(e.shiftKey)orders.append(id,point);else{halt(id);world.move(id,point);}
-   });tutorial.observe('move');return;
-  }
+  if(key==='移動'){issueMove([...selected],pos,e.shiftKey);return;}
   if(key==='採掘'){
-   const d=deposits.find(v=>Math.hypot(v.position.x-pos.x,v.position.z-pos.z)<2&&economy.canMine(v)&&(v.renewable||v.remaining>0));
+   const d=deposits.find(v=>Math.hypot(v.position.x-pos.x,v.position.z-pos.z)<2);
    if(!d){ui.message('採掘できる資源を選択してください');return;}
-   if(enemyCivilizations.mineralOwner(d)){ui.message('敵勢力が占領中です');return;}
-   for(const id of selected)if(economy.jobs.has(id)){
-    if(e.shiftKey)orders.appendWork(id,'gather',d.id);else{halt(id);economy.assign(id,d.id);}
-   }
-   return;
+   issueMining(d,e.shiftKey);return;
   }
   const friendly=key==='修理';
   let obj:THREE.Object3D|null=ray.intersectObjects([...meshes.values()].filter(g=>g.visible&&(g.userData.team===1)===friendly),true)[0]?.object??null;
@@ -323,7 +314,7 @@ canvas.addEventListener('pointerdown',e=>{
   const target=Number(obj?.userData.entity);
   if(!friendly){
    if(!obj){ui.message('敵を選択してください');return;}
-   for(const id of selected){if(e.shiftKey)orders.appendAttack(id,target);else{halt(id);combat.attack(id,target);}}
+   issueAttack(target,e.shiftKey);
    return;
   }
   const site=[...construction.sites.values()].find(v=>v.complete&&v.hp<v.maxHp&&Math.abs(v.position.x-pos.x)<=v.obstacle.halfX+.5&&Math.abs(v.position.z-pos.z)<=v.obstacle.halfZ+.5);
@@ -337,14 +328,34 @@ canvas.addEventListener('pointerdown',e=>{
  }
  if(buildKind){if(e.button===2){wallStart=null;buildKind=null;buildSelect.value='';ghost.visible=false;return;}if(e.button===0){cast(e);const hit=ray.intersectObjects([ground,...terrain.meshes.values()])[0];if(hit){if(buildKind==='wall'){wallStart={x:hit.point.x,z:hit.point.z};canvas.setPointerCapture(e.pointerId);return;}const site=construction.reserve(buildKind,{x:hit.point.x,z:hit.point.z},buildRotation);if(site){for(const id of selected){repair.release(id);construction.assign(site,id);}if(!site.workers.size){const id=[...economy.jobs.keys()].find(id=>![...construction.sites.values()].some(s=>s.workers.has(id)));if(id!==undefined)construction.assign(site,id);}buildStatus.textContent='建築予約完了';buildKind=null;buildSelect.value='';ghost.visible=false;}else buildStatus.textContent='建築不可：場所または資源を確認';}return;}}
  if(e.button===0){drag={x:e.clientX,y:e.clientY,id:e.pointerId};canvas.setPointerCapture(e.pointerId);}
- else if(e.button===2&&selected.size){tutorial.observe('move');cast(e);if(patrolMode){const hit=ray.intersectObjects([ground,...terrain.meshes.values()])[0];if(hit){for(const id of selected){combat.clearOrder(id);repair.release(id);construction.release(id);gatherOnce.delete(id);economy.manual(id);const m=world.motions.get(id)!;m.target=null;m.path=[];orders.patrol(id,{x:hit.point.x,z:hit.point.z});}patrolMode=false;}return;}const enemyHits=ray.intersectObjects([...meshes.values()].filter(g=>g.userData.team!==1&&g.visible),true);let enemy:THREE.Object3D|null=enemyHits[0]?.object??null;while(enemy&&enemy.userData.entity===undefined)enemy=enemy.parent;if(enemy){for(const id of selected){if(e.shiftKey)orders.appendAttack(id,Number(enemy.userData.entity));else{scouting.cancel(id);retreat.cancel(id);orders.clear(id);combat.attack(id,Number(enemy.userData.entity));}}return;}if(!e.shiftKey)for(const id of selected){scouting.cancel(id);retreat.cancel(id);orders.clear(id);recoveryJobs.delete(id);ruinJobs.delete(id);gatherOnce.delete(id);combat.clearOrder(id);}const hit=ray.intersectObjects([ground,...terrain.meshes.values()])[0];if(hit){const ids=[...selected],cols=Math.ceil(Math.sqrt(ids.length)),spacing=Math.max(...ids.map(id=>world.radii.get(id)!))*2+.4;ids.forEach((id,i)=>{if(e.shiftKey){if(economy.jobs.has(id)){const s=[...construction.sites.values()].find(s=>Math.abs(s.position.x-hit.point.x)<s.obstacle.halfX&&Math.abs(s.position.z-hit.point.z)<s.obstacle.halfZ);if(s&&(!s.complete||s.hp<s.maxHp)){orders.appendWork(id,s.complete?'repair':'build',s.complete?-s.id:s.id);return;}const d=deposits.find(d=>Math.hypot(d.position.x-hit.point.x,d.position.z-hit.point.z)<2);if(d&&economy.canMine(d)){orders.appendWork(id,'gather',d.id);return;}}orders.append(id,{x:THREE.MathUtils.clamp(hit.point.x+(i%cols-(cols-1)/2)*spacing,-9995,9995),z:THREE.MathUtils.clamp(hit.point.z+(Math.floor(i/cols)-(Math.ceil(ids.length/cols)-1)/2)*spacing,-9995,9995)});return;}const site=[...construction.sites.values()].find(s=>!s.complete&&Math.abs(s.position.x-hit.point.x)<2&&Math.abs(s.position.z-hit.point.z)<2);repair.release(id);if(site&&economy.jobs.has(id)){construction.assign(site,id);return;}construction.release(id);const deposit=deposits.find(d=>Math.hypot(d.position.x-hit.point.x,d.position.z-hit.point.z)<2);if(deposit&&economy.jobs.has(id)){
- const owner=enemyCivilizations.mineralOwner(deposit);
- if(owner){
-   if(fog.state(deposit.position.x,deposit.position.z)===2)
-     notify('mine-'+deposit.id,enemyLabel(enemyCivilizations.factionId(owner.key))+'が鉱床を支配中','info',deposit.position);
-   return;
+ else if(e.button===2&&selected.size){
+  cast(e);
+  if(!patrolMode){
+   const enemyHits=ray.intersectObjects([...meshes.values()].filter(g=>g.userData.team!==1&&g.visible),true);
+   let enemy:THREE.Object3D|null=enemyHits[0]?.object??null;
+   while(enemy&&enemy.userData.entity===undefined)enemy=enemy.parent;
+   if(enemy){issueAttack(Number(enemy.userData.entity),e.shiftKey);return;}
+  }
+  const pos=ray.intersectObjects([ground,...terrain.meshes.values()])[0]?.point;
+  if(!pos)return;
+  if(patrolMode){issueMove([...selected],pos,false,true);patrolMode=false;return;}
+  const site=[...construction.sites.values()].find(s=>(!s.complete||(e.shiftKey&&s.hp<s.maxHp))&&Math.abs(s.position.x-pos.x)<s.obstacle.halfX&&Math.abs(s.position.z-pos.z)<s.obstacle.halfZ);
+  const deposit=!site&&deposits.find(d=>Math.hypot(d.position.x-pos.x,d.position.z-pos.z)<2);
+  if(deposit&&[...selected].some(id=>economy.jobs.has(id)))issueMining(deposit,e.shiftKey);
+  const moving:number[]=[];
+  for(const id of selected){
+   if(economy.jobs.has(id)){
+    if(deposit)continue;
+    if(site){
+     if(e.shiftKey)orders.appendWork(id,site.complete?'repair':'build',site.complete?-site.id:site.id);
+     else{halt(id);construction.assign(site,id);}
+     continue;
+    }
+   }
+   moving.push(id);
+  }
+  if(moving.length)issueMove(moving,pos,e.shiftKey);
  }
- economy.assign(id,deposit.id);const m=world.motions.get(id)!;m.target=null;m.path=[];return;}economy.manual(id);world.move(id,{x:THREE.MathUtils.clamp(hit.point.x+(i%cols-(cols-1)/2)*spacing,-9995,9995),z:THREE.MathUtils.clamp(hit.point.z+(Math.floor(i/cols)-(Math.ceil(ids.length/cols)-1)/2)*spacing,-9995,9995)});});}}
 });
 canvas.addEventListener('pointermove',e=>{if(buildKind){cast(e);const hit=ray.intersectObjects([ground,...terrain.meshes.values()])[0];ghost.visible=!!hit;if(hit){const p=construction.snap({x:hit.point.x,z:hit.point.z});ghost.scale.set(buildings[buildKind].half/2,1,buildings[buildKind].half/2);ghost.scale.set(buildings[buildKind].half/2,1,buildings[buildKind].half/2);ghost.position.set(p.x,1,p.z);ghost.material.color.set(construction.valid(buildKind,p)&&economy.stock.mineral>=buildings[buildKind].cost?0x75e2ae:0xe65e55);}return;}if(!drag||drag.id!==e.pointerId)return;const x=Math.min(drag.x,e.clientX),y=Math.min(drag.y,e.clientY),w=Math.abs(drag.x-e.clientX),h=Math.abs(drag.y-e.clientY);if(Math.hypot(w,h)>5){Object.assign(marquee.style,{display:'block',left:x+'px',top:y+'px',width:w+'px',height:h+'px'});}});
 canvas.addEventListener('pointerup',e=>{
@@ -359,7 +370,7 @@ canvas.addEventListener('pointerup',e=>{
 });
 canvas.addEventListener('pointercancel',()=>{wallStart=null;drag=null;marquee.style.display='none';});
 const keys=new Set<string>();
-window.addEventListener('keydown',e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;if(e.code==='Space'&&e.target instanceof HTMLButtonElement)return;if(e.code==='KeyP'&&!e.repeat){e.preventDefault();command='';patrolMode=!patrolMode;return;}if(/^Digit[0-9]$/.test(e.code)){e.preventDefault();const n=Number(e.code.slice(-1));if(e.ctrlKey){squads.assign(n,selected);refreshSquads();}else chooseSquad(n);return;}if(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','Space'].includes(e.code)){e.preventDefault();keys.add(e.code);}if(e.code==='Space'&&!e.repeat)speed=speed===0?1:0;});
+window.addEventListener('keydown',e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;if(e.code==='Space'&&e.target instanceof HTMLButtonElement)return;if(e.code==='KeyP'&&!e.repeat){e.preventDefault();togglePatrol();return;}if(/^Digit[0-9]$/.test(e.code)){e.preventDefault();const n=Number(e.code.slice(-1));if(e.ctrlKey){squads.assign(n,selected);refreshSquads();}else chooseSquad(n);return;}if(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','Space'].includes(e.code)){e.preventDefault();keys.add(e.code);}if(e.code==='Space'&&!e.repeat)speed=speed===0?1:0;});
 window.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('blur',()=>{keys.clear();drag=null;marquee.style.display='none';});
 function moveCamera(dt:number){if(drag)return;const t=Math.min(.05,Math.max(0,dt));yaw+=((keys.has('KeyE')?1:0)-(keys.has('KeyQ')?1:0))*t*1.5;const x=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),z=(keys.has('KeyS')?1:0)-(keys.has('KeyW')?1:0);const n=Math.max(1,Math.hypot(x,z)),v=18*t/camera.zoom/n;focus.x=THREE.MathUtils.clamp(focus.x+(x*Math.cos(yaw)+z*Math.sin(yaw))*v,-10000,10000);focus.z=THREE.MathUtils.clamp(focus.z+(-x*Math.sin(yaw)+z*Math.cos(yaw))*v,-10000,10000);terrain.refresh(focus.x,focus.z);updateCamera();}
@@ -384,6 +395,7 @@ raids.resetAfterRebuild();fallen=false;speed=0;clock.reset();facilities.sync();r
  updateReserveLabel();
  controls.querySelector('.civilization-heading')!.textContent=civilizations[civilization].label+' ｜ 開発試作';controls.querySelector('.production-heading')!.textContent=buildingLabel('factory')+' ｜ 生産';for(const o of Array.from(buildSelect.options))if(o.value){const k=o.value as BuildingKind;o.textContent=buildingLabel(k)+' / 鉱物'+buildings[k].cost;}for(const o of Array.from(productSelect.options)){const k=o.value as Product;o.textContent=civilizations[civilization].units[k]+' / 鉱物'+production.profile(k).cost;}produceButton.textContent='選択施設で生産';retrofit.textContent='選択ユニットを改装';baseSignature='';for(const o of Array.from(gearKind.options))o.textContent=civilizations[civilization].units[o.value as Kind];for(const o of Array.from(researchSelect.options))o.textContent=research.profile(o.value as Branch).label;for(const l of Array.from(targets.querySelectorAll('label'))){const node=l.firstChild;if(node?.nodeType===3){const raw=node.textContent??'';if(raw.includes('電子部品'))node.textContent=civilizations[civilization].specialResource+'目標 ';else for(const k of Object.keys(products) as Product[])if(raw===products[k].label+'目標 ')node.textContent=civilizations[civilization].units[k]+'目標 ';}}siteSignature='';refreshSites();const special=statsMetric.querySelector<HTMLOptionElement>('option[value="components"]');if(special)special.textContent=civilizations[civilization].specialResource;autosave=new Autosave(saveStore,slot,snapshotGame,e=>{saveStatus.textContent=e?'保存失敗':'保存 '+new Date().toLocaleTimeString('ja-JP');});started=true;clock.reset();titleScreen.remove();updateFog(1);}async function refreshSlots(){try{const slots=(await saveStore.list()).filter(s=>s.slot!=='prototype-capture'&&!s.slot.startsWith('debug-')).sort((a,b)=>b.savedAt-a.savedAt);slotList.replaceChildren(...slots.map(s=>new Option(s.slot+' / '+new Date(s.savedAt).toLocaleString('ja-JP'),s.slot)));continueGame.disabled=!slots.length;}catch{titleStatus.textContent='保存領域を読み込めません';continueGame.disabled=true;}}continueGame.disabled=true;void refreshSlots();newGame.onclick=async()=>{newGame.disabled=true;continueGame.disabled=true;try{const name=prompt('文明名',civilizations[civilizationSelect.value as Civilization].label)?.trim();if(!name){newGame.disabled=false;void refreshSlots();return;}const slot=name.slice(0,40)+'-'+crypto.randomUUID();const initial=snapshotGame();initial.civilization=civilizationSelect.value as Civilization;if(initial.civilization!=='machine'){for(const [id,kind] of initial.unitKinds){const f=initial.fighters.get(id),m=initial.motions.get(id),p=unitProfile(initial.civilization,kind as Kind,f?.team??2);if(f?.team===1&&p){Object.assign(f,{hp:p.maxHp,maxHp:p.maxHp,damage:p.damage,range:p.range,cooldown:p.cooldown});if(m)m.speed=p.speed;}}}restoreGame(initial);camera.zoom=.68;camera.updateProjectionMatrix();await saveStore.write(slot,snapshotGame());begin(slot);}catch{titleStatus.textContent='新規セーブ作成失敗';newGame.disabled=false;void refreshSlots();}};continueGame.onclick=async()=>{newGame.disabled=true;continueGame.disabled=true;try{const result=await saveStore.readValidated(slotList.value,validSnapshot);if(!result||result.record.payload.debugMode)throw Error('No valid normal save');restoreGame(result.record.payload);begin(result.record.slot);if(result.recovered)saveStatus.textContent='破損データから自動復旧';}catch{titleStatus.textContent='復元に失敗しました。データ保護のため再読み込みしてください。';}};
 let command='',lastHud=-Infinity;
+function togglePatrol(){const enable=!patrolMode;clearPlacement();patrolMode=enable;}
 function clearPlacement(){
  command='';patrolMode=false;wallStart=null;buildKind=null;buildSelect.value='';ghost.visible=false;
 }
@@ -392,10 +404,50 @@ function halt(id:number){
  gatherOnce.delete(id);combat.clearOrder(id);repair.release(id);construction.release(id);economy.manual(id);
  const motion=world.motions.get(id);if(motion){motion.target=null;motion.path=[];}
 }
+function issueMove(ids:number[],point:{x:number;z:number},queued:boolean,patrol=false){
+ const slots=distribute(world,ids,point);
+ let accepted=0;
+ world.withObstacleGrid(()=>{
+  for(const [id,p] of slots){
+   if(queued){if(orders.append(id,p))accepted++;continue;}
+   if(patrol){halt(id);if(orders.patrol(id,p))accepted++;continue;}
+   const path=world.planMove(id,p);
+   if(!path)continue;
+   halt(id);
+   const m=world.motions.get(id)!;
+   m.target=p;m.path=path;accepted++;
+  }
+ });
+ if(accepted)tutorial.observe('move');
+ if(accepted<ids.length)ui.message((ids.length-accepted)+'体に'+(queued?'移動を予約できません':'移動先を確保できません'));
+}
+function issueAttack(target:number,queued:boolean){
+ let capable=0;
+ for(const id of selected){
+  if(!combat.canAttack(id,target))continue;
+  if(queued){if(orders.appendAttack(id,target))capable++;}
+  else{halt(id);combat.attack(id,target);capable++;}
+ }
+ if(!capable)ui.message('この敵を攻撃できる機体を選択してください');
+}
+function issueMining(d:typeof deposits[number],queued:boolean){
+ const owner=enemyCivilizations.mineralOwner(d);
+ if(owner||!economy.canMine(d)||(!d.renewable&&d.remaining<=0)){
+  if(owner&&fog.state(d.position.x,d.position.z)===2)
+   notify('mine-'+d.id,enemyLabel(enemyCivilizations.factionId(owner.key))+'が鉱床を支配中','info',d.position);
+  ui.message(owner&&fog.state(d.position.x,d.position.z)===2?'敵勢力が占領中です':'採掘できる資源を選択してください');return;
+ }
+ let workers=0;
+ for(const id of selected)if(economy.jobs.has(id)){
+  workers++;
+  if(queued)orders.appendWork(id,'gather',d.id);else{halt(id);economy.assign(id,d.id);}
+ }
+ if(!workers)ui.message('作業機を選択してください');
+}
 function runAction(key:string){
  clearPlacement();
  if(key==='作業機'){
-  const id=economy.jobs.keys().next().value;
+  const id=[...economy.jobs].find(([i,j])=>!j.auto&&!world.motions.get(i)?.target&&!repair.jobs.has(i)&&!Array.from(construction.sites.values()).some(s=>s.workers.has(i)))?.[0]??economy.jobs.keys().next().value;
   if(id===undefined){ui.message('作業機がありません');return;}
   selected.clear();selected.add(id);refreshSelection();
   const p=world.positions.get(id);if(p){focus.x=p.x;focus.z=p.z;updateCamera();}
@@ -445,15 +497,25 @@ function refreshHud(now:number){
  lastHud=now;
  const id=selected.values().next().value,base=siege.headquarters;
  const job=id===undefined?undefined:economy.jobs.get(id);
- const mode=!selected.size?'base':Array.from(selected).some(i=>economy.jobs.has(i))?'worker':'army';
- let hp=0,max=0;
- for(const i of selected){const f=combat.fighters.get(i);if(f){hp+=f.hp;max+=f.maxHp;}}
+ let hp=0,max=0,workers=0,inTransit=0;
+ for(const i of selected){
+  const f=combat.fighters.get(i);if(f){hp+=f.hp;max+=f.maxHp;}
+  if(economy.jobs.has(i))workers++;
+  if(world.motions.get(i)?.target)inTransit++;
+ }
+ const mode=!selected.size?'base':!workers?'army':workers===selected.size?'worker':'mixed';
  const time=Math.max(0,Math.ceil(raids.remaining/raids.frequency));
- const wave=raids.pending.length?'第'+raids.wave+'波 襲撃中':'第'+(raids.wave+1)+'波まで '+String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0');
+ let visibleRaiders=0;
+ for(const i of raiderIds(combat.fighters,ruins.sites.values())){
+  const pos=world.positions.get(i);
+  if(pos&&fog.state(pos.x,pos.z)===2)visibleRaiders++;
+ }
+ const countdown='第'+(raids.wave+1)+'波まで '+String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0');
+ const wave=raids.pending.length?'第'+raids.wave+'波 襲撃中':(visibleRaiders?'敵 '+visibleRaiders+'体 視認　':'')+countdown;
  const title=id===undefined?headquartersNames[civilization]:selected.size>1?selected.size+'体を選択':meshes.get(id)?.userData.label||'ユニット';
  const moving=id!==undefined&&world.motions.get(id)?.target;
  const building=id!==undefined&&job&&Array.from(construction.sites.values()).some(site=>site.workers.has(id));
- const status=id===undefined?'作業機 '+economy.jobs.size+'台 ・ 第'+raids.wave+'波':building?'建築中':repair.jobs.has(id)?'修理中':job?.auto?({idle:'自動作業',travel:'採掘へ移動',gather:'採掘中',return:'運搬中'})[job.phase]:moving?'移動中':combat.orders.has(id)?'攻撃中':'待機中';
+ const status=selected.size>1?(inTransit?'移動中 '+inTransit+' / '+selected.size+'体':'作業機 '+workers+' ・ 戦闘 '+(selected.size-workers)):id===undefined?'作業機 '+economy.jobs.size+'台 ・ 第'+raids.wave+'波':building?'建築中':repair.jobs.has(id)?'修理中':job?.auto?({idle:'自動作業',travel:'採掘へ移動',gather:'採掘中',return:'運搬中'})[job.phase]:moving?'移動中':combat.orders.has(id)?'攻撃中':'待機中';
  const prompt=buildKind?buildingLabel(buildKind)+'　左クリックで配置・R 回転・右クリックで取消':patrolMode?'右クリックで巡回地点を指定':command?command+'　対象を左クリック・Esc 取消':speed===0&&!fallen?'一時停止中　Space または 1× で再開':'';
  const s=economy.stock;
  ui.update([s.mineral,s.energy,s.rare,s.components,facilities.powerDemand+'/'+facilities.powerSupply,facilities.population+'/'+facilities.populationCap],civilizations[civilization].specialResource,headquartersNames[civilization],Math.ceil(base.hp),base.maxHp,wave,mode,title,status,Math.ceil(max?hp:base.hp),max||base.maxHp,prompt,command||(buildKind?'建築':patrolMode?'巡回':job?.phase==='gather'?'採掘':''));

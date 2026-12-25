@@ -119,17 +119,18 @@ export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string
    if(i===3&&el.querySelector('span')!.textContent!==label)el.querySelector('span')!.textContent=label;
    if(b.textContent!==String(values[i])){b.textContent=String(values[i]);el.title=label+' '+values[i];}
   });
-  hq.querySelector('strong')!.textContent=base+'　'+hp+' / '+max;
+  hq.querySelector('strong')!.textContent=base+'　'+Math.ceil(hp)+' / '+Math.ceil(max);
   wave.textContent='⚠  '+raid;
   info.querySelector('strong')!.textContent=title;
-  info.querySelector('small')!.textContent='HP '+health+' / '+total;
+  info.querySelector('small')!.textContent='HP '+Math.ceil(health)+' / '+Math.ceil(total);
   info.querySelector('em')!.textContent=status;
   for(const [el,n,m] of [[hq,hp,max],[info,health,total]] as const){
    const meter=el.querySelector('meter')!;meter.max=Math.max(1,m);meter.value=n;meter.low=m*.3;meter.high=m*.6;meter.optimum=m;
   }
   if(mode!==last){
    last=mode;commands.replaceChildren();
-   const keys=mode==='worker'?['移動','採掘','建築','修理','停止','自動作業']:mode==='army'?['移動','攻撃','巡回','偵察','停止','戦術']:['作業機','建築','施設','生産','自動生産','探索'];
+   commands.classList.toggle('mixed',mode==='mixed');
+   const keys=mode==='mixed'?['移動','攻撃','巡回','偵察','停止','採掘','建築','修理','自動作業','戦術']:mode==='worker'?['移動','採掘','建築','修理','停止','自動作業']:mode==='army'?['移動','攻撃','巡回','偵察','停止','戦術']:['作業機','建築','施設','生産','自動生産','探索'];
    info.querySelector('.portrait')!.innerHTML=icon(mode==='worker'?'車両':mode==='army'?'攻撃':'拠点');
    for(const k of keys)button(commands,k,()=>{open();action(k);if(sections.has(k))open(k);});
   }

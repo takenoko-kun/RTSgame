@@ -32,7 +32,8 @@ export class Combat {
  readonly homes=new Map<Entity,Position>();
  readonly manualMoves=new Set<Entity>();
  setStance(id:Entity,stance:Stance){const p=this.world.positions.get(id);if(!p)return;this.manualMoves.delete(id);this.stances.set(id,stance);this.homes.set(id,{...p});this.orders.delete(id);}
- attack(id:Entity,target:Entity){const a=this.fighters.get(id),b=this.fighters.get(target);if(a&&b&&a.damage>0&&a.team!==b.team&&this.canHit(a,target)){this.manualMoves.delete(id);this.orders.set(id,target);}}
+ canAttack(id:Entity,target:Entity){const a=this.fighters.get(id),b=this.fighters.get(target);return !!a&&!!b&&a.damage>0&&a.team!==b.team&&this.canHit(a,target);}
+ attack(id:Entity,target:Entity){if(this.canAttack(id,target)){this.manualMoves.delete(id);this.orders.set(id,target);}}
  clearOrder(id:Entity){this.manualMoves.add(id);this.orders.delete(id);this.aim.delete(id);const p=this.world.positions.get(id);if(p)this.homes.set(id,{...p});}
  private reusablePath(id:Entity,p:Position,path:Position[]){if(this.world.flying.has(id))return true;const r=this.world.radii.get(id)??0;return this.world.withObstacleGrid(()=>{let from=p;for(const to of path){if(!this.world.segment(from,to,r))return false;from=to;}return true;});}
  private flank(id:Entity,f:Fighter,order:Entity,p:Position,target:Position){

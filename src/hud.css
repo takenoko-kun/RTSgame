@@ -73,3 +73,7 @@ meter::-webkit-meter-optimum-value{background:linear-gradient(#9dff97,#2bbd65)}
 }
 @media(max-height:560px),(max-width:680px){#app{--dock:calc(78px * var(--hud-scale))}}
 @media(max-width:560px){#app{--dock:calc(122px * var(--hud-scale));--map:calc(76px * var(--hud-scale))}.identity{width:var(--map)}.dock{grid-template-columns:var(--map) 1fr}}
+.commands.mixed{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:4px}
+.commands.mixed .cmd{flex-direction:row;font-size:clamp(11px,1.18vw,20px);border-radius:6px}
+.commands.mixed svg{width:1.25em;height:1.25em}
+@media(max-width:900px){.commands.mixed svg{display:none}.commands.mixed .cmd{font-size:clamp(9px,2.5vw,12px)}}

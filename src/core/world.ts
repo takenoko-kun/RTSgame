@@ -111,47 +111,133 @@ export class World {
    }
   }return null;
  }
+ planMove(id:Entity,target:Position):Position[]|null{
+  const p=this.positions.get(id),r=this.radii.get(id);
+  if(!p||r===undefined||!Number.isFinite(target.x)||!Number.isFinite(target.z))return null;
+  if(!this.flying.has(id))return this.route(p,target,r);
+  return Math.abs(target.x)<=this.limit-r&&Math.abs(target.z)<=this.limit-r?[{...target}]:null;
+ }
  move(id:Entity,target:Position):void {
-  const m=this.motions.get(id),p=this.positions.get(id);if(!m||!p||!Number.isFinite(target.x)||!Number.isFinite(target.z))return;
-  const r=this.radii.get(id)!;const path=this.flying.has(id)?(Math.abs(target.x)<=this.limit-r&&Math.abs(target.z)<=this.limit-r?[{...target}]:null):this.route(p,target,r);m.path=path??[];m.target=path?{...target}:null;
+  const m=this.motions.get(id);
+  if(!m||!Number.isFinite(target.x)||!Number.isFinite(target.z))return;
+  const path=this.planMove(id,target);
+  m.path=path??[];m.target=path?{...target}:null;
  }
  // Called only on blocked steps, so normal movement keeps its fast path.
  expeditionOrder?:(id:Entity)=>boolean;
+ private readonly traffic=new WeakMap<Motion,{target:Position;hits:number;retry:number;misses:number}>();
+ private searches=0;
+ private nodesLeft=0;
+ // Only run after repeated contacts. Search a small patch of the current unit grid,
+ // then rejoin the original path; all new segments still use swept collision checks.
+ private bypass(id:Entity,m:Motion,start:Position){
+  if(!m.target)return;
+  let watch=this.traffic.get(m);
+  if(!watch||watch.target!==m.target){
+   watch={target:m.target,hits:0,retry:4,misses:0};
+   this.traffic.set(m,watch);
+  }
+  if(++watch.hits<watch.retry||!this.searches||this.nodesLeft<220)return;
+  watch.hits=0;watch.retry=20;
+  let goal=m.target,range=dist(start,goal);
+  let suffix:Position[]=[];
+  if(range>48){
+   // Rejoin a distant route locally. Avoid scanning all the cells up to the destination.
+   const next=m.path[0],d=dist(start,next);
+   if(d>20){
+    goal={x:start.x+(next.x-start.x)*20/d,z:start.z+(next.z-start.z)*20/d};
+    suffix=m.path;
+   }else{
+    goal=next;suffix=m.path.slice(1);
+   }
+   range=dist(start,goal);
+  }
+  if(!this.free(id,goal,goal))return;
+  this.searches--;
+  type Node={p:Position;cost:number;score:number;parent?:Node};
+  const open=new MinHeap<Node>((a,b)=>a.score-b.score);
+  const seen=new Set<number>();
+  open.push({p:start,cost:0,score:range});
+  const scale=Math.min(1.5,Math.max(.75,this.radii.get(id)!));
+  const key=(p:Position)=>Math.round((p.x-start.x)/scale)*512+Math.round((p.z-start.z)/scale);
+  // Share a per-step budget. A unit cut off by parked vehicles sometimes
+  // needs to go around the entire building, not just the last corner.
+  // A longer move may need to go all the way around a line of parked
+  // units. Expand only after the first two local searches have failed.
+  const maxNodes=range>20&&watch.misses<2?220:640;
+  while(open.size&&this.nodesLeft>0&&seen.size<maxNodes){
+   const a=open.pop()!;
+   if(seen.has(key(a.p)))continue;
+   seen.add(key(a.p));this.nodesLeft--;
+   if(this.free(id,a.p,goal)){
+    const path=[{...goal}];
+    let walk=a;
+    while(walk.parent){
+     if(!this.free(id,walk.parent.p,path[0]))path.unshift(walk.p);
+     walk=walk.parent;
+    }
+    m.path=path.concat(suffix);watch.retry=5;watch.misses=0;
+    return;
+   }
+   for(const [i,j] of neighbors){
+    const p={x:a.p.x+i*scale,z:a.p.z+j*scale};
+    if(seen.has(key(p))||!this.free(id,a.p,p))continue;
+    const cost=a.cost+(i&&j?Math.SQRT2:1)*scale;
+    open.push({p,cost,score:cost+dist(p,goal),parent:a});
+   }
+  }
+  watch.misses++;
+ }
+ private blocker?:Entity;
  private slide(id:Entity,p:Position,q:Position,goal:Position,dx:number,dz:number,step:number){
    const radius=this.radii.get(id)!;
    const side=Math.min(step,.2);
-   const expedition=this.expeditionOrder?.(id);
-   // Try a glancing step before sidestepping. Back out of a tight group if needed.
-   for(let i=0;i<(expedition?3:1);i++){
-     const forward=expedition?(1-i)*Math.SQRT1_2:0;
-     const across=forward===0?1:Math.SQRT1_2;
+   if(this.expeditionOrder?.(id)){
+    // Base assaults can reverse out of a packed squad even when the target is occupied.
+    for(let i=0;i<3;i++){
+     const forward=(1-i)*Math.SQRT1_2,across=i===1?1:Math.SQRT1_2;
      for(let sign=1;sign>=-1;sign-=2){
-       q.x=p.x+(dx*forward-dz*across*sign)*side;
-       q.z=p.z+(dz*forward+dx*across*sign)*side;
-       if(!this.free(id,p,q)||(!this.flying.has(id)&&!this.segment(q,goal,radius)))continue;
-       p.x=q.x;p.z=q.z;this.index(id,p);
-       return;
+      q.x=p.x+(dx*forward-dz*across*sign)*side;
+      q.z=p.z+(dz*forward+dx*across*sign)*side;
+      if(!this.free(id,p,q)||(!this.flying.has(id)&&!this.segment(q,goal,radius)))continue;
+      p.x=q.x;p.z=q.z;this.index(id,p);return;
      }
+    }
+    return;
    }
+   const other=this.blocker!==undefined?this.positions.get(this.blocker):undefined;
+   if(!other)return;
+   // Follow the contact tangent that still advances along the route. For a head-on
+   // meeting both units choose the same relative side, hence opposite world sides.
+   const x=p.x-other.x,z=p.z-other.z,d=Math.hypot(x,z);
+   if(!d)return;
+   const sign=dx*z-dz*x<0?-1:1;
+   q.x=p.x+sign*z/d*side;
+   q.z=p.z-sign*x/d*side;
+   if(!this.free(id,p,q)||(!this.flying.has(id)&&!this.segment(q,goal,radius)))return;
+   p.x=q.x;p.z=q.z;this.index(id,p);
  }
  canStepTo(id:Entity,goal:Position){const p=this.positions.get(id);return !!p&&this.free(id,p,goal);}
  private free(id:Entity,a:Position,b:Position):boolean {
   const r=this.radii.get(id)!,flying=this.flying.has(id);if(flying?Math.abs(b.x)>this.limit-r||Math.abs(b.z)>this.limit-r:!this.segment(a,b,r))return false;
   const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz,invLen=len?1/len:0,minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z);
   for(const other of this.near(a,b,r,flying)){if(other===id||(!this.indexed&&this.flying.has(other)!==flying))continue;const limit=r+this.radii.get(other)!-1e-8;if(limit<=0)continue;const p=this.positions.get(other)!;if(p.x<=minX-limit||p.x>=maxX+limit||p.z<=minZ-limit||p.z>=maxZ+limit)continue;const dot=(p.x-a.x)*dx+(p.z-a.z)*dz;const t=dot<=0||!len?0:dot>=len?1:dot*invLen;
-   const sx=a.x+dx*t-p.x,sz=a.z+dz*t-p.z;if(sx*sx+sz*sz<limit*limit)return false;
+   const sx=a.x+dx*t-p.x,sz=a.z+dz*t-p.z;if(sx*sx+sz*sz<limit*limit){this.blocker=other;return false;}
   }return true;
  }
  step(dt:number):void {
   if(!Number.isFinite(dt)||dt<=0)return;
+  this.searches=3;this.nodesLeft=640;
   let active=false,groundActive=false;for(const [id,m] of this.motions)if(m.target){active=true;if(!this.flying.has(id)){groundActive=true;break;}}if(!active)return;
   for(const id of this.cells.keys())if(!this.positions.has(id))this.unindex(id);this.maxRadius=0;this.maxAirRadius=0;for(const [id,p] of this.positions){this.index(id,p);const r=this.radii.get(id)??0;if(this.flying.has(id))this.maxAirRadius=Math.max(this.maxAirRadius,r);else this.maxRadius=Math.max(this.maxRadius,r);}this.indexed=true;
   try{const next:Position={x:0,z:0},q:Position={x:0,z:0};const advance=()=>{for(const [id,m] of this.motions){if(!m.target)continue;const p=this.positions.get(id);if(!p)continue;let travel=m.speed*dt;
    while(m.path.length&&travel>0){const goal=m.path[0],d=dist(p,goal);if(d<1e-8){m.path.shift();continue;}
     const step=Math.min(travel,d),inv=1/d,dx=(goal.x-p.x)*inv,dz=(goal.z-p.z)*inv;
     next.x=p.x+dx*step;next.z=p.z+dz*step;
+    if(m.path.length>1&&d<2.5&&dist(p,m.path[1])<40&&this.free(id,p,m.path[1])){m.path.shift();continue;}
+    this.blocker=undefined;
     if(this.free(id,p,next)){p.x=next.x;p.z=next.z;this.index(id,p);travel-=step;if(step>=d-1e-8)m.path.shift();}
-    else {this.slide(id,p,q,goal,dx,dz,step);break;}
+    else {this.slide(id,p,q,goal,dx,dz,step);this.bypass(id,m,p);break;}
    }
    if(!m.path.length)m.target=null;
   }};if(groundActive)this.withObstacleGrid(advance);else advance();}finally{this.indexed=false;if(this.bucketPool.length>this.positions.size+128)this.bucketPool.length=this.positions.size+128;if(this.unitRowPool.length>128)this.unitRowPool.length=128;}
