@@ -57,6 +57,7 @@ const pics:Record<string,string>={
  aggressive:goal,defensive:shield,passive:shield+path('M10 11L16 5 54 43 48 49Z',red),
  escort:shield+path('M7 23H26V15L42 28 26 41V33H7Z',gold),
  military:goal,economy:stack,building:pad+block(32,22,17,15),support:cross,
+ barrier:path('M5 46L19 18 28 29 39 10 59 46Z','#b09467')+path('M10 9L56 48 51 53 5 14Z','#ffb674'),
  mineral:path('M4 31L17 11 37 6 59 23 46 44 21 51Z','#67b7ff')+path('M17 11L30 25 59 23 37 6Z',ice)+path('M30 25L46 44 21 51Z',side),
  rare:jewel,energy:bolt,components:chip,population:dot(32,15,11,ice)+path('M10 50Q10 27 32 27Q54 27 54 50Z',steel),kills:goal,
  move:arrow,attack:goal,gather:stack,build:pad+block(32,22,17,15),repair:cross,ruin:pad+path('M9 40L32 4 55 40Z',gold)+path('M32 5V46L55 40Z',side),
