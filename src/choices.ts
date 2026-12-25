@@ -8,6 +8,7 @@ export interface Choice {
  art?:string;
  detail?:string;
  cost?:number;
+ seconds?:number;
  hint?:string;
  disabled?:boolean;
 }
@@ -60,12 +61,12 @@ export function choices(name:string,layout:string,entries:Choice[]=[],empty='',i
   placeholder.hidden=!!rows.length||!empty;
   grid.hidden=!rows.length;
   const focused=document.activeElement;
-  rows.forEach(({value,label,compact,art,detail,cost,hint,disabled},i)=>{
+  rows.forEach(({value,label,compact,art,detail,cost,seconds,hint,disabled},i)=>{
    const b=buttons.get(value)??make(value);
    if(grid.children[i]!==b)grid.insertBefore(b,grid.children[i]??null);
    if(b.dataset.art!==(art??value)){
     b.dataset.art=art??value;
-    b.innerHTML=commandArt(art??value)+'<span class="choice-name"></span><small></small>';
+    b.innerHTML=commandArt(art??value)+'<span class="choice-name"></span><small></small><em></em>';
    }
    const small=b.querySelector('small')!,title=b.querySelector('span')!;
    if(title.textContent!==label)title.textContent=label;
@@ -73,8 +74,15 @@ export function choices(name:string,layout:string,entries:Choice[]=[],empty='',i
    const extra=cost!==undefined?'鉱物 '+cost:detail??'';
    if(small.textContent!==extra)small.textContent=extra;
    small.hidden=!extra;
-   b.title=[label,extra,hint].filter(Boolean).join(' ｜ ');
-   b.setAttribute('aria-label',[label,extra,hint].filter(Boolean).join(' '));
+   const notes=b.querySelector('em')!;
+   const effect=cost===undefined?'':detail??'';
+   if(notes.textContent!==effect)notes.textContent=effect;
+   notes.hidden=!effect;
+   const time=seconds===undefined?'':'基本 '+seconds+'秒';
+   if(time)b.dataset.time=seconds+'秒';
+   else delete b.dataset.time;
+   b.title=[label,effect,extra,time,hint].filter(Boolean).join(' ｜ ');
+   b.setAttribute('aria-label',b.title);
    b.dataset.locked=disabled?'true':'false';
    b.disabled=locked||!!disabled;
   });

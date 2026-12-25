@@ -256,8 +256,11 @@ function showGear(){
  for(const [slot,b] of slotButtons)b.textContent=equipment[slot].label+' Lv.'+(loadouts.templates.get(gearKind.value)?.[slot]??0);
 }
 gearKind.onchange=showGear;
-gearPanel.append(gearKind);for(const slot of Object.keys(equipment) as Slot[]){const b=document.createElement('button');slotButtons.set(slot,b);gearPanel.append(b);b.onclick=()=>{const kind=gearKind.value,on=((loadouts.templates.get(kind)?.[slot]??0)+1)%3;if(loadouts.configure(kind,slot,on,research.levels[equipment[slot].branch]))b.textContent=equipment[slot].label+(' Lv.'+on);b.blur();};}const retrofit=document.createElement('button');retrofit.textContent='選択機体を改装';gearPanel.append(retrofit);retrofit.onclick=()=>{for(const id of selected){const p=world.positions.get(id),g=meshes.get(id);if(!p||!g||!facilities.completed.some(s=>s.kind==='recovery'&&Math.hypot(s.position.x-p.x,s.position.z-p.z)<8&&facilities.efficiencyFor(s.id)>0))continue;if(loadouts.retrofit(id,g.userData.kind,economy.stock)){const b=growthBase.get(id);if(b)b.factor=0;}}retrofit.blur();};const researchPanel=document.createElement('div');controls.append(researchPanel);const researchItems=()=>(Object.keys(technologies) as Branch[]).map(k=>({
- ...item(k,research.profile(k).label,k),cost:research.cost(k),hint:'Lv.'+research.levels[k]+' ・ 基本 '+research.profile(k).time+'秒'
+gearPanel.append(gearKind);for(const slot of Object.keys(equipment) as Slot[]){const b=document.createElement('button');slotButtons.set(slot,b);gearPanel.append(b);b.onclick=()=>{const kind=gearKind.value,on=((loadouts.templates.get(kind)?.[slot]??0)+1)%3;if(loadouts.configure(kind,slot,on,research.levels[equipment[slot].branch]))b.textContent=equipment[slot].label+(' Lv.'+on);b.blur();};}const retrofit=document.createElement('button');retrofit.textContent='選択機体を改装';gearPanel.append(retrofit);retrofit.onclick=()=>{for(const id of selected){const p=world.positions.get(id),g=meshes.get(id);if(!p||!g||!facilities.completed.some(s=>s.kind==='recovery'&&Math.hypot(s.position.x-p.x,s.position.z-p.z)<8&&facilities.efficiencyFor(s.id)>0))continue;if(loadouts.retrofit(id,g.userData.kind,economy.stock)){const b=growthBase.get(id);if(b)b.factor=0;}}retrofit.blur();};
+const technologyEffect:Record<Branch,string>={military:'耐久・攻撃',economy:'採集・生産',building:'建築速度',support:'修理速度'};
+const researchPanel=document.createElement('div');controls.append(researchPanel);const researchItems=()=>(Object.keys(technologies) as Branch[]).map(k=>({
+ ...item(k,research.profile(k).label,k,technologyEffect[k]+' Lv.'+research.levels[k]+' → '+(research.levels[k]+1)),
+ cost:research.cost(k),seconds:research.profile(k).time,hint:'選択後に「研究開始」で確定'
 }));
 const researchSelect=choices('研究する技術','tech-choices',researchItems());
 researchPanel.append(researchSelect);
@@ -388,8 +391,14 @@ const compactBuildNames:Record<BuildingKind,string>={
  factory:'地上生産',airfactory:'航空生産',research:'研究',electronics:'専用資源',recovery:'修理復活',
  wall:'防壁',gate:'ゲート',turret:'砲台'
 };
+const buildingEffect:Record<BuildingKind,string>={
+ generator:'電力 +20',supply:'人口枠 +8',storage:'資源の納入',outpost:'領土拡張',radar:'視界拡大',
+ factory:'地上機生産',airfactory:'航空機生産',research:'技術強化',electronics:'専用資源',recovery:'復活・改装',
+ wall:'通路を封鎖',gate:'開閉式の門',turret:'自動迎撃'
+};
 const buildItems=()=>buildOrder.map(k=>({
- ...item(k,buildingLabel(k)),compact:compactBuildNames[k],cost:buildings[k].cost,hint:'基本 '+buildings[k].seconds+'秒 ・ '+buildings[k].half*2+'m 四方'
+ ...item(k,buildingLabel(k),k,k==='electronics'?civilizations[civilization].specialResource+'生産':buildingEffect[k]),
+ compact:compactBuildNames[k],cost:buildings[k].cost,seconds:buildings[k].seconds,hint:buildings[k].half*2+'m 四方'
 }));
 const buildSelect=choices('建築の種類','build-choices',buildItems(),'','');
 controls.append(buildSelect);
@@ -433,9 +442,13 @@ removeButton.onclick=()=>{
  removeButton.blur();
 };
 const productOrder:Product[]=['worker','scout','light','heavy','walker','artillery','aircraft','drone'];
+const roles:Record<Product,string>={
+ worker:'採集・建築',scout:'高速偵察',light:'軽装戦闘',heavy:'重装戦闘',walker:'地上戦闘',
+ artillery:'長距離砲撃',aircraft:'空中戦闘',drone:'航空支援'
+};
 const productItems=(kind:BuildingKind|undefined)=>productOrder.filter(k=>!kind||factoryFor(k)===kind).map(k=>({
- ...item(k,civilizations[civilization].units[k]),cost:production.profile(k).cost,
- hint:'押すと1体予約 ・ 基本 '+production.profile(k).time+'秒'
+ ...item(k,civilizations[civilization].units[k],k,roles[k]),cost:production.profile(k).cost,
+ seconds:production.profile(k).time,hint:'押すと1体予約'
 }));
 const productSelect=choices('生産ユニット','products',[],'完成した生産施設を選択してください。');
 controls.append(productSelect);
@@ -711,7 +724,7 @@ const debugStart=document.createElement('button');debugStart.textContent='開発
  rebuildToggle.checked=automation.rebuild.enabled;
  for(const [key,field] of targetFields)field.value=String(key==='components'?automation.componentTarget:automation.targets[key]);
  updateReserveLabel();
- controls.querySelector('.civilization-heading')!.textContent=civilizations[civilization].label+' ｜ 開発試作';buildSelect.render(buildItems());
+ controls.querySelector('.civilization-heading')!.textContent=civilizations[civilization].label+' ｜ 開発試作';buildSelect.render(buildItems());refreshShortcuts();
  gearKind.render(gearItems());showGear();refreshSquads();
  for(const {kind,group} of priorities)group.value=String(economy.priorities[kind]);
  retrofit.textContent='選択ユニットを改装';
@@ -818,6 +831,45 @@ const ui=createHud(app,controls,{
  '詳細':[hud,stock,controls.querySelector<HTMLElement>('.civilization-heading')!],
  'メニュー':[tutorialRestart,wikiButton,noticeButton,statsButton,achievementButton,achievementNotice,saveStatus,qualitySelect,qualityStatus,audioButton,volume,difficultySelect]
 },runAction);
+// Shortcuts enter the same placement mode as the full palette, including
+// rotation, wall dragging, affordability checks and automatic worker selection.
+const quickKinds:BuildingKind[]=['generator','supply','factory','research','wall','turret'];
+const quickButtons=new Map<BuildingKind,HTMLButtonElement>();
+function refreshShortcuts(){
+ for(const k of quickKinds){
+  const source=buildSelect.buttons.get(k)!;
+  let b=quickButtons.get(k);
+  if(!b){
+   b=document.createElement('button');
+   b.type='button';b.dataset.build=k;
+   b.innerHTML=commandArt(k)+'<span></span><small></small>';
+   b.onclick=e=>{
+    if(e.detail)(e.currentTarget as HTMLButtonElement).blur();
+    clearPlacement();
+    source.click();
+   };
+   quickButtons.set(k,b);
+   ui.shortcuts.append(b);
+  }
+  const name=buildingLabel(k);
+  b.querySelector('span')!.textContent=name;
+  b.toggleAttribute('data-long',name.length>6);
+  if(name.length>5)b.dataset.short=compactBuildNames[k];
+  else delete b.dataset.short;
+  b.title='建築 ｜ '+source.title;
+  b.dataset.missing='';
+  updateBuildCost(k,b);
+ }
+}
+refreshShortcuts();
+function updateBuildCost(k:BuildingKind,b:HTMLButtonElement){
+ const missing=Math.max(0,buildings[k].cost-economy.stock.mineral);
+ if(b.dataset.missing===String(missing))return;
+ b.dataset.missing=String(missing);
+ b.classList.toggle('short',missing>0);
+ b.setAttribute('aria-label',b.title+(missing?' ・ 鉱物が'+missing+'不足':''));
+ if(b.dataset.build)b.querySelector('small')!.textContent='鉱物'+buildings[k].cost+'  '+(missing?'あと'+missing:buildings[k].seconds+'秒');
+}
 for(const el of Array.from(app.children))if(el instanceof HTMLElement&&el!==titleScreen)el.inert=true;
 const facilitiesPage=siteSelect.parentElement!,productionPage=productSelect.parentElement!;
 function placeSelector(){
@@ -880,25 +932,21 @@ function refreshHud(now:number){
   bossRetry.disabled=!ruin?.complete||!ruin.secured||!ruin.victories||ruin.retry>0;
   investigate.disabled=!ruin?.secured||ruin.complete||![...selected].some(i=>economy.jobs.has(i));
   reviveButton.disabled=!recoveredSelect.value||revivalQueue.has(Number(recoveredSelect.value));
-  if(controls.dataset.page==='建築')for(const k of buildOrder){
-   const b=buildSelect.buttons.get(k)!;
-   const missing=Math.max(0,buildings[k].cost-economy.stock.mineral);
-   if(b.dataset.missing!==String(missing)){
-    b.dataset.missing=String(missing);
-    b.classList.toggle('short',missing>0);
-    const text=missing?'鉱物が'+missing+'不足':'';
-    b.querySelector('small')!.textContent='鉱物 '+buildings[k].cost;
-    b.setAttribute('aria-label',b.title+(text?' ・ '+text:''));
-   }
-  }
+  if(controls.dataset.page==='建築')for(const k of buildOrder)updateBuildCost(k,buildSelect.buttons.get(k)!);
+ }
+ for(const [kind,b] of quickButtons){
+  updateBuildCost(kind,b);
+  const pressed=String(kind===buildKind);
+  if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);
  }
  const id=selected.values().next().value,base=siege.headquarters;
  const job=id===undefined?undefined:economy.jobs.get(id);
- let hp=0,max=0,workers=0,inTransit=0;
+ let hp=0,max=0,workers=0,inTransit=0,queued=0;
  for(const i of selected){
   const f=combat.fighters.get(i);if(f){hp+=f.hp;max+=f.maxHp;}
   if(economy.jobs.has(i))workers++;
   if(world.motions.get(i)?.target)inTransit++;
+  queued+=orders.queues.get(i)?.length??0;
  }
  const mode=!selected.size?'base':!workers?'army':workers===selected.size?'worker':'mixed';
  const time=Math.max(0,Math.ceil(raids.remaining/raids.frequency));
@@ -915,7 +963,24 @@ function refreshHud(now:number){
  const status=selected.size>1?(inTransit?'移動中 '+inTransit+' / '+selected.size+'体':'作業機 '+workers+' ・ 戦闘 '+(selected.size-workers)):id===undefined?'作業機 '+economy.jobs.size+'台 ・ 第'+raids.wave+'波':building?'建築中':repair.jobs.has(id)?'修理中':job?.auto?({idle:'自動作業',travel:'採掘へ移動',gather:'採掘中',return:'運搬中'})[job.phase]:moving?'移動中':combat.orders.has(id)?'攻撃中':'待機中';
  const prompt=buildKind?buildingLabel(buildKind)+'　'+(buildKind==='wall'?'ドラッグで連続配置':'左クリックで配置')+' ・ R 回転 '+buildRotation*90+'° ・ 右クリックで取消':patrolMode?'右クリックで巡回地点を指定':command?command+'　対象を左クリック・Esc 取消':speed===0&&!fallen?'一時停止中　Space または 1× で再開':'';
  const s=economy.stock;
- ui.update([s.mineral,s.energy,s.rare,s.components,facilities.powerDemand+'/'+facilities.powerSupply,facilities.population+'/'+facilities.populationCap],civilizations[civilization].specialResource,headquartersNames[civilization],Math.ceil(base.hp),base.maxHp,wave,mode,title,status,Math.ceil(max?hp:base.hp),max||base.maxHp,prompt,command||(buildKind?'建築':patrolMode?'巡回':job?.phase==='gather'?'採掘':''));
+ let facts:[string,string][];
+ if(id===undefined){
+  let pending=0;
+  for(const q of production.queues.values())pending+=q.length;
+  const complete=facilities.completed.length;
+  facts=[['完成施設',complete+'棟'],['建築中',construction.sites.size-complete+'棟'],
+    ['生産予約',pending+'件'],['電力効率',Math.round(facilities.efficiency*100)+'%']];
+ }else if(selected.size>1){
+  facts=[['作業機',workers+'体'],['戦闘機体',selected.size-workers+'体'],['移動中',inTransit+'体'],['行動予約',queued+'件']];
+ }else{
+  const f=combat.fighters.get(id);
+  const cargo={mineral:'鉱物',energy:'エネルギー',rare:'希少鉱石',components:civilizations[civilization].specialResource};
+  const deposit=job?.deposit!=null?economy.deposits.find(d=>d.id===job.deposit):undefined;
+  facts=[['個体Lv.',String(progression.individuals.get(id)?.level??1)],['行動予約',queued+'件'],
+   job?['採集先',deposit?cargo[deposit.kind]:'なし']:['攻撃力',String(Math.round(f?.damage??0))],
+   job?['積荷',job.cargo?cargo[job.kind]+' '+job.cargo:'なし']:['射程',(f?.range??0)+' m']];
+ }
+ ui.update([s.mineral,s.energy,s.rare,s.components,facilities.powerDemand+'/'+facilities.powerSupply,facilities.population+'/'+facilities.populationCap],civilizations[civilization].specialResource,headquartersNames[civilization],Math.ceil(base.hp),base.maxHp,wave,mode,title,status,Math.ceil(max?hp:base.hp),max||base.maxHp,prompt,command||(buildKind?'建築':patrolMode?'巡回':job?.phase==='gather'?'採掘':''),facts);
 }
 
 renderer.setAnimationLoop(now=>{const dt=(now-last)/1000;last=now;if(!document.hidden&&started){fallen=canRebuild(siege.headquarters.hp,combat.fighters.values());rebuildButton.hidden=!fallen;if(fallen)speed=0;void autosave?.step(dt);moveCamera(dt);clock.advance(dt,fallen?0:speed,t=>{environment.step(t);stepNotices(t);stepAchievements(t);statistics.record({time:environment.elapsed,...economy.stock,population:facilities.population,kills:[...progression.individuals.values()].reduce((n,u)=>n+u.history.kills,0),research:Object.values(research.levels).reduce((a,b)=>a+b,0)});world.step(t);updateFog(t);discoverResources();stepRuins(t);orders.step();economy.step(t);for(const [id,g] of gatherOnce){const j=economy.jobs.get(id);if(!j){gatherOnce.delete(id);continue;}if(j.cargo>0)g.delivered=true;if((g.delivered&&j.cargo===0)||(!j.cargo&&j.deposit!==g.deposit)){gatherOnce.delete(id);economy.manual(id);const m=world.motions.get(id);if(m){m.target=null;m.path=[];}}}construction.step(t);facilities.sync();production.step(t);reinforcement.step(t);automation.step(t);escort.step(t);defense.step(t);combat.step(t);bosses.step(t);siege.step(t);repair.step(t);supportDrones.step(t);retreat.step(t);for(const id of retreat.jobs.keys())scouting.scouts.delete(id);scouting.step(t);stepRecovery(t);stepRevival(t);research.step(t);stepAbilities(t);economy.researchBonus=research.bonus('economy')*(commanderId()===undefined?1:commanderSkills.bonus('civilization'));production.researchBonus=research.bonus('economy');construction.researchBonus=research.bonus('building');repair.researchBonus=research.bonus('support')*(commanderId()===undefined?1:commanderSkills.bonus('support'));raids.step(t);syncEnemyBases();enemyCivilizations.step(t);for(const [id,b] of growthBase){const f=combat.fighters.get(id),m=world.motions.get(id);if(!f||!m)continue;const commander=commanderId(),cp=commander===undefined?undefined:world.positions.get(commander),p=world.positions.get(id);const aura=cp&&p&&Math.hypot(cp.x-p.x,cp.z-p.z)<=activeAbilities.radius?commanderSkills.bonus('combat')*(activeAbilities.overdrive>0?activeAbilities.attackMultiplier:1):1;const factor=progression.multiplier(id)*research.bonus('military')*aura;if(factor===b.factor)continue;const trait=progression.individuals.get(id)?.trait;const gear=loadouts.installed.get(id);applyGrowth(f,{maxHp:b.maxHp*(trait==='armored'?1.03:1)*(1+.1*(gear?.armor??0)),damage:b.damage*(trait==='powerful'?1.03:1)*(1+.1*(gear?.weapon??0))},factor);m.speed=b.speed*(1+(factor-1)*.25)*(trait==='swift'?1.03:1)*(1+.1*(gear?.drive??0));b.factor=factor;const model=meshes.get(id);if(model){const sig=JSON.stringify(gear);if(model.userData.gearSignature!==sig){const old=model.getObjectByName('gearVisual');if(old){old.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();(o.material as THREE.Material).dispose();}});model.remove(old);}const trim=new THREE.Group();trim.name='gearVisual';const scale=model.userData.scale as number;for(const slot of ['armor','drive','weapon'] as Slot[]){const tier=gear?.[slot]??0;if(!tier)continue;const materialColor=slot==='armor'?0x8a9aa8:slot==='drive'?0x42bac8:0xc9a24e;for(const sign of [-1,1]){const part=new THREE.Mesh(new THREE.BoxGeometry(.18*scale,.16*scale,(.5+.2*tier)*scale),new THREE.MeshStandardMaterial({color:materialColor,metalness:.6,roughness:.4}));part.position.set(sign*(slot==='weapon'?.28:.65)*scale,(slot==='weapon'?1.3:slot==='armor'?.7:.35)*scale,0);trim.add(part);}}model.add(trim);model.userData.gearSignature=sig;}}}smokeTime+=t;for(const [id,g] of meshes){const recoil=g.userData.recoil as THREE.Group|undefined;if(recoil)recoil.position.z=Math.max(0,recoil.position.z-t*1.8);if(smokeTime>=.3){const f=combat.fighters.get(id)!;const p=world.positions.get(id)!;if(Math.hypot(p.x-focus.x,p.z-focus.z)>55||fog.state(p.x,p.z)!==2)continue;if(f.hp/f.maxHp<.5)effect(p.x,p.z,0x51565a,1.5*g.userData.scale);if(f.hp/f.maxHp<.2)effect(p.x,p.z,0xff681f,1.1*g.userData.scale);}}if(smokeTime>=.3)smokeTime=0;for(let i=bursts.length-1;i>=0;i--){const b=bursts[i];b.age+=t;b.mesh.scale.setScalar(.3+b.age*4);(b.mesh.material as THREE.MeshBasicMaterial).opacity=Math.max(0,1-b.age/.6);if(b.age>=.6){scene.remove(b.mesh);(b.mesh.material as THREE.Material).dispose();bursts.splice(i,1);}}});}if(civilization==='crystal')animateCrystalHeadquarters(hq,environment.elapsed);else if(civilization==='organic')animateOrganicHeadquarters(hq,environment.elapsed);unitLOD.begin();for(const [id,g] of meshes){const p=world.positions.get(id)!;const dx=p.x-g.position.x,dz=p.z-g.position.z;const distance=Math.hypot(dx,dz);const detail=selected.has(id)||Math.hypot(p.x-focus.x,p.z-focus.z)<=55;const visibleUnit=g.userData.team===1||fog.state(p.x,p.z)===2;if(distance>.001){const target=Math.atan2(-dx,-dz);const delta=Math.atan2(Math.sin(target-g.rotation.y),Math.cos(target-g.rotation.y));g.rotation.y+=delta*Math.min(1,Math.max(0,dt)*12);g.userData.travel=(g.userData.travel??0)+distance;const legs=g.userData.legs as THREE.Group[]|undefined;if(detail&&visibleUnit&&legs&&!g.userData.organic&&!g.userData.crystal)legs.forEach((leg,i)=>{const phase=g.userData.travel*4+((i+Math.floor(i/3))%2)*Math.PI;leg.rotation.y=Math.sin(phase)*.28;leg.position.y=.65+Math.max(0,Math.sin(phase))*.13;});if(detail&&visibleUnit)for(const wheel of (g.userData.wheels as THREE.Group[]))wheel.rotation.x-=distance/(.31*g.userData.scale);const arm=g.userData.arm as THREE.Group|undefined;if(detail&&visibleUnit&&arm)arm.rotation.x=Math.sin(g.userData.travel*5)*.045;}g.position.set(p.x,g.userData.crystal?movementHeight(civilization,g.userData.kind as Kind,g.userData.team,environment.elapsed,!!world.motions.get(id)?.target):world.flying.has(id)?4:0,p.z);g.visible=visibleUnit;if(!g.visible)continue;const kind=g.userData.kind as Kind;if(g.userData.crystal&&detail&&speed>0){const d=g.userData.travel??0,t=environment.elapsed,age=t-(g.userData.attackAt??-100),attack=age>=0&&age<.65?age/.65:0;switch(kind){case 'worker':animateCrystalWorker(g,t,economy.jobs.get(id)?.phase==='gather');break;case 'light':animateCrystalRaider(g,t,attack);break;case 'heavy':animateCrystalHeavy(g,t,attack);break;case 'commander':animateCrystalCommander(g,t,activeAbilities.overdrive>0?1:0);break;case 'scout':animateCrystalScout(g,t,distance>.001);break;case 'walker':animateCrystalWalker(g,d,world.flying.has(combat.aim.get(id)??-1),attack);break;case 'artillery':animateCrystalArtillery(g,t,attack);break;case 'aircraft':animateCrystalAircraft(g,t,0,attack);break;case 'drone':animateCrystalHealer(g,t,t-(g.userData.healAt??-100)<.8);break;}}if(g.userData.organic&&detail&&speed>0){const d=g.userData.travel??0,t=environment.elapsed,age=t-(g.userData.attackAt??-100),attack=age>=0&&age<.65?age/.65:0;switch(kind){case 'worker':animateOrganicWorker(g,d,t,economy.jobs.get(id)?.phase==='gather');break;case 'light':animateOrganicRaider(g,d,attack);break;case 'heavy':animateOrganicHeavy(g,d,attack);break;case 'commander':animateOrganicCommander(g,d,t,activeAbilities.overdrive>0?1:0);break;case 'scout':animateOrganicScout(g,d,t);break;case 'walker':animateOrganicHunter(g,d,attack,world.flying.has(combat.aim.get(id)??-1));break;case 'artillery':animateOrganicArtillery(g,d,t,attack);break;case 'aircraft':animateOrganicAircraft(g,t,0,attack);break;case 'drone':animateOrganicHealer(g,t,t-(g.userData.healAt??-100)<.8);break;}}const far=Math.hypot(p.x-focus.x,p.z-focus.z)>55;if(g.visible&&far&&!selected.has(id)&&Object.prototype.hasOwnProperty.call(stats,kind)&&unitLOD.add(kind,g.userData.team,p.x,g.position.y,p.z,g.rotation.y,!!g.userData.crystal)){g.visible=false;continue;}const hp=g.userData.hpBar as THREE.Group;hp.quaternion.copy(g.quaternion.clone().invert().multiply(camera.quaternion));const turret=g.userData.turret as THREE.Group|undefined;const target=world.positions.get(combat.aim.get(id)??-1);if(turret&&target&&speed>0){const angle=Math.atan2(p.x-target.x,p.z-target.z)-g.rotation.y;const delta=Math.atan2(Math.sin(angle-turret.rotation.y),Math.cos(angle-turret.rotation.y));turret.rotation.y+=delta*Math.min(1,Math.max(0,dt)*10);}const fighter=combat.fighters.get(id)!;const fill=g.userData.hpFill as THREE.Mesh;fill.scale.x=fighter.hp/fighter.maxHp;fill.position.x=-.85*(1-fill.scale.x);const sf=g.userData.shieldFill as THREE.Mesh|undefined;if(sf&&fighter.shield){sf.scale.x=fighter.shield.value/fighter.shield.capacity;sf.position.x=-.85*(1-sf.scale.x);}}unitLOD.end();out.value= speed===0?'停止中': '選択: '+selected.size+'体'+(selected.size===1?' / '+(meshes.get([...selected][0])?.userData.label+' Lv.'+(progression.individuals.get([...selected][0])?.level??1)):'');jobStatus.textContent='作業中 '+[...economy.jobs.values()].filter(j=>j.auto&&j.phase!=='idle').length+' / '+economy.jobs.size+' ｜ 運搬中 '+[...economy.jobs.values()].filter(j=>j.cargo>0).length;autoButton.disabled=![...selected].some(id=>economy.jobs.has(id));refreshSites();for(const site of construction.sites.values()){let mesh=siteMeshes.get(site.id);if(!mesh){mesh=civilization==='crystal'?crystalFacilityModels[site.kind]():civilization==='organic'?organicFacilities[site.kind]():facility(site.kind);const bar=new THREE.Group();const bg=new THREE.Mesh(new THREE.PlaneGeometry(2,.18),new THREE.MeshBasicMaterial({color:0x26323a,depthTest:false}));const fill=new THREE.Mesh(new THREE.PlaneGeometry(1.9,.12),new THREE.MeshBasicMaterial({color:0x72e3a5,depthTest:false}));bg.renderOrder=20;fill.renderOrder=21;for(const m of [bg,fill]){m.userData.ownedGeometry=true;m.userData.ownedMaterial=true;}bar.add(bg,fill);bar.position.y=3.6;mesh.add(bar);mesh.userData.siteBar=bar;mesh.userData.siteFill=fill;mesh.position.set(site.position.x,0,site.position.z);scene.add(mesh);siteMeshes.set(site.id,mesh);}mesh.rotation.y=(site.rotation??0)*Math.PI/2;constructionVisual(mesh,site.progress);if(civilization==='crystal'&&site.complete){const t=environment.elapsed,e=facilities.efficiencyFor(site.id),o=production.queues.get(site.id)?.[0];switch(site.kind){case 'generator':animateCrystalGenerator(mesh,t,1);break;case 'supply':animateCrystalSupply(mesh,t);break;case 'storage':animateCrystalStorage(mesh,t);break;case 'factory':animateCrystalGroundTransfer(mesh,t,o?.progress??0,!!o?.reserved&&e>0);break;case 'airfactory':animateCrystalAirTransfer(mesh,t,o?.progress??0,!!o?.reserved&&e>0);break;case 'electronics':animateCrystalSynthesizer(mesh,t,automation.progressFor(site.id),e>0&&economy.stock.components<automation.componentTarget&&economy.stock.mineral>=automation.recipe().mineral&&economy.stock.energy>=automation.recipe().energy);break;case 'recovery':animateCrystalRestoration(mesh,t,false,facilities.completed.find(s=>s.kind==='recovery')?.id===site.id?(revivalQueue.values().next().value??0):0);break;case 'research':{const a=facilities.completed.find(s=>s.kind==='research')?.id===site.id?research.active:null;animateCrystalResearch(mesh,t,a?.progress??0,!!a&&e>0);break;}case 'radar':animateCrystalSensorTower(mesh,t,e>0);break;case 'outpost':animateCrystalOutpost(mesh,t,e>0);break;case 'wall':animateCrystalWall(mesh,t,site.hp/site.maxHp);break;case 'gate':animateCrystalGate(mesh,site.open?1:0);break;case 'turret':animateCrystalTurret(mesh,defense.angles.get(site.id)??0);break;}}if(civilization==='organic'&&site.complete){const t=environment.elapsed,e=facilities.efficiencyFor(site.id);switch(site.kind){case 'generator':animateOrganicGenerator(mesh,t,1);break;case 'supply':animateOrganicSupply(mesh,t);break;case 'storage':animateOrganicStorage(mesh,t);break;case 'factory':{const o=production.queues.get(site.id)?.[0];animateOrganicHatchery(mesh,t,o?.progress??0,!!o?.reserved); }break;case 'airfactory':{const o=production.queues.get(site.id)?.[0];animateOrganicAirHatchery(mesh,t,o?.progress??0,!!o?.reserved); }break;case 'electronics':animateOrganicTissueFactory(mesh,t,e>0&&economy.stock.components<automation.componentTarget&&economy.stock.mineral>=10&&economy.stock.energy>=5);break;case 'recovery':animateOrganicRecovery(mesh,t,false,facilities.completed.find(s=>s.kind==='recovery')?.id===site.id?(revivalQueue.values().next().value??0):0);break;case 'research':{const active=facilities.completed.find(s=>s.kind==='research')?.id===site.id?research.active:null;animateOrganicResearch(mesh,t,active?.progress??0,!!active&&e>0);}break;case 'radar':animateOrganicRadar(mesh,t,e);break;case 'outpost':animateOrganicOutpost(mesh,t);break;case 'wall':animateOrganicWall(mesh,t);break;case 'gate':animateOrganicGate(mesh,site.open?1:0);break;case 'turret':animateOrganicTurret(mesh,t,defense.angles.get(site.id)??0);break;}}const radar=mesh.userData.radar as THREE.Group|undefined;if(radar&&site.complete)radar.rotation.y+=Math.min(dt,.1)*facilities.efficiencyFor(site.id)*speed;const tier=Math.min(4,Math.floor(Math.log2(site.level)));const previousLevel=mesh.userData.visualLevel as number|undefined;if(previousLevel!==undefined&&site.level>previousLevel)mesh.userData.upgradeFlash=environment.elapsed;mesh.userData.visualLevel=site.level;if(mesh.userData.upgradeTier!==tier){const old=mesh.getObjectByName('upgradeTrim');if(old){mesh.remove(old);old.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();(o.material as THREE.Material).dispose();}});}const trim=new THREE.Group();trim.name='upgradeTrim';const h=site.obstacle.halfX;for(let i=0;i<tier;i++){for(const sign of [-1,1]){const plate=new THREE.Mesh(new THREE.BoxGeometry(.12,.16,h*1.65),new THREE.MeshStandardMaterial({color:0x7695a5,metalness:.65,roughness:.45,emissive:0x14363b}));plate.position.set(sign*(h-.14),.35+i*.24,0);plate.userData.ownedGeometry=true;plate.userData.ownedMaterial=true;trim.add(plate);}}for(let i=0;i<tier;i++){const beacon=new THREE.Mesh(new THREE.BoxGeometry(.25,.12,.25),new THREE.MeshStandardMaterial({color:0x7ce3e8,emissive:0x27949a,emissiveIntensity:1.2}));beacon.position.set((i%2?1:-1)*(h-.35),site.kind==='wall'?1.9:2.65,(i<2?-1:1)*(h-.35));beacon.userData.ownedGeometry=true;beacon.userData.ownedMaterial=true;trim.add(beacon);}mesh.add(trim);mesh.userData.upgradeTier=tier;}const trim=mesh.getObjectByName('upgradeTrim');if(trim)trim.visible=site.complete;let flash=mesh.userData.upgradeRing as THREE.Mesh|undefined;const age=environment.elapsed-(mesh.userData.upgradeFlash??-100);if(age<1.2&&site.complete){if(!flash){flash=new THREE.Mesh(new THREE.RingGeometry(.92,1,48),new THREE.MeshBasicMaterial({color:0x76e6d4,transparent:true,opacity:1,side:THREE.DoubleSide,depthWrite:false}));flash.rotation.x=-Math.PI/2;flash.position.y=.28;flash.userData.ownedGeometry=true;flash.userData.ownedMaterial=true;mesh.add(flash);mesh.userData.upgradeRing=flash;}flash.visible=true;flash.scale.setScalar(site.obstacle.halfX*(1+age*1.5));(flash.material as THREE.MeshBasicMaterial).opacity=Math.max(0,1-age/1.2);}else if(flash)flash.visible=false;const bar=mesh.userData.siteBar as THREE.Group;bar.visible=site.hp<site.maxHp;bar.quaternion.copy(camera.quaternion);const fill=mesh.userData.siteFill as THREE.Mesh;fill.scale.x=site.hp/site.maxHp;fill.position.x=-.95*(1-fill.scale.x);const door=mesh.userData.gateDoor as THREE.Group|undefined;if(door)door.position.y=site.open?2.1:0;const turret=mesh.userData.turret as THREE.Group|undefined;if(turret&&defense.angles.has(site.id))turret.rotation.y=defense.angles.get(site.id)!;}

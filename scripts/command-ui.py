@@ -17,6 +17,7 @@ with sync_playwright() as pw:
             body=body.replace('renderer.render(scene, camera);','if(started && !window.firstFrame){ window.firstFrame=true; renderer.render(scene,camera); }')
         route.fulfill(response=r,body=body+"""
 window.fixture={stop(){speed=0},economy,construction,production,facilities,orders,selected,combat,retreat,scouting,
+ groundPoint(x,z){const p=new THREE.Vector3(x,0,z).project(camera);return [(1+p.x)*innerWidth/2,(1-p.y)*innerHeight/2];},
  get build(){return [buildKind,buildRotation]},get civ(){return civilization},
  save(){return autosave.step(30)},
  factory(kind,x,z){const s=construction.reserve(kind,{x,z});if(!s)throw Error('fixture site '+kind);s.complete=true;s.progress=1;facilities.sync();return s.id;}
@@ -39,6 +40,11 @@ window.fixture={stop(){speed=0},economy,construction,production,facilities,order
     def bounds():
         return ev("""()=>[...document.querySelectorAll('button')].filter(b=>b.offsetWidth&&b.offsetHeight&&(!b.disabled)&&
             (b.offsetWidth<24||b.offsetHeight<24||b.scrollWidth>b.clientWidth+2||b.scrollHeight>b.clientHeight+2||b.getBoundingClientRect().right>innerWidth+1)).map(b=>[b.textContent,b.offsetWidth,b.offsetHeight,b.scrollWidth,b.clientWidth])""")
+    def fully_visible(selector):
+        return loc(selector).evaluate_all('''items=>items.filter(b=>{
+            const a=b.getBoundingClientRect(),p=b.closest('.controls')?.getBoundingClientRect()
+            return a.width>0&&a.height>0&&a.top>=(p?.top??0)&&a.bottom<=(p?.bottom??innerHeight)+1
+        }).length''')
     page.goto('http://127.0.0.1:8091/')
     assert loc('select,[role=combobox]').count()==0
     assert loc('.choice-group').count()==23
@@ -50,11 +56,44 @@ window.fixture={stop(){speed=0},economy,construction,production,facilities,order
         ev('fixture.stop()')
         assert ev('fixture.civ')==civ
         if page.get_by_text('スキップ',exact=True).is_visible():page.get_by_text('スキップ',exact=True).click()
+        loc('.commands [data-command="作業機"]').wait_for()
+        assert fully_visible('.commands .cmd small')==6
+        assert fully_visible('.shortcuts button')==6
+        assert loc('.commands button').first.bounding_box()['height']<=44
+        assert loc('.readout dd').count()==4
+        quick=loc('.shortcuts [data-build=generator]')
+        assert quick.get_attribute('title')==('建築 ｜ '+loc('.build-choices [data-key=generator]').get_attribute('title'))
+        quick.click()
+        assert ev('fixture.build[0]')=='generator' and loc('.controls').is_hidden()
+        page.keyboard.press('Escape')
+        assert ev('fixture.build[0]') is None
+        if civ=='machine':
+            size(1920,1080)
+            assert loc('.dock').bounding_box()['height']<=100 and not bounds(),bounds()
+            size(1366,768)
+            stock=ev('fixture.economy.stock.mineral')
+            ev('fixture.economy.stock.mineral=25')
+            turret=loc('.shortcuts [data-build=turret]')
+            turret.get_by_text('あと20',exact=False).wait_for()
+            assert '鉱物が20不足' in turret.get_attribute('aria-label')
+            ev(f'fixture.economy.stock.mineral={stock}')
+            turret.focus()
+            page.keyboard.press('Enter')
+            assert ev('fixture.build[0]')=='turret'
+            page.mouse.click(*ev('fixture.groundPoint(-8,6)'))
+            assert ev('fixture.build[0]') is None
+            assert ev('[...fixture.construction.sites.values()].some(s=>s.kind==="turret"&&s.workers.size>0)')
+            assert ev('fixture.economy.stock.mineral')==stock-45
+            print('Direct construction, keyboard, shortfall and single debit OK')
         loc('.commands').get_by_text('作業機',exact=True).click()
+        assert loc('.commands [data-command="採掘"] small').inner_text()=='資源を指定'
         loc('.commands').get_by_text('建築',exact=True).click()
         palette=loc('.build-choices')
         assert palette.locator('.choice').count()==15
         assert palette.locator('[data-key=generator] span').inner_text()=={'machine':'発電施設','organic':'生体発電器官','crystal':'エネルギー生成塔'}[civ]
+        assert fully_visible('.build-choices [data-time] em')==13
+        assert palette.locator('[data-key=generator] em').inner_text()=='電力 +20'
+        assert palette.locator('[data-key=generator]').get_attribute('data-time')=='12秒'
         for w,h in [(1366,768),(1024,600),(844,390),(390,844),(320,568)]:
             size(w,h)
             assert not bounds(),(civ,w,bounds())
@@ -78,11 +117,13 @@ window.fixture={stop(){speed=0},economy,construction,production,facilities,order
     ground=ev("fixture.factory('factory',-8,6)")
     air=ev("fixture.factory('airfactory',8,4)")
     nav('拠点')
+    assert fully_visible('.priorities .choice')==12
     choose('.priorities .choice-group:first-child','1')
     assert ev('fixture.economy.priorities.mineral')==1
     tab('生産')
     choose('.sites',ground)
     assert loc('.products [data-key]').count()==6
+    assert fully_visible('.products [data-time] em')==6
     choose('.products','worker')
     choose('.products','heavy')
     choose('.products','worker')
@@ -122,10 +163,13 @@ window.fixture={stop(){speed=0},economy,construction,production,facilities,order
     assert ev('fixture.retreat.threshold===.4 && fixture.scouting.radius===200 && fixture.combat.stances.get([...fixture.selected][0])==="passive"')
     shot('tactics')
     tab('研究')
+    assert fully_visible('.tech-choices [data-time] em')==4
+    assert '修理速度' in loc('.tech-choices [data-key=support]').inner_text()
     choose('.tech-choices','support')
     choose('.gear-choices','light')
     shot('tech')
     tab('メニュー')
+    assert fully_visible('[data-panel=メニュー] .choice')==11
     choose('[aria-label=難易度]','easy')
     choose('[aria-label=画質設定]','1')
     page.get_by_label('UIサイズ').fill('115')

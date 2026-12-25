@@ -51,8 +51,40 @@ function icon(name:string){
 function node<T extends keyof HTMLElementTagNameMap>(tag:T,cls:string,parent:HTMLElement){
  const el=document.createElement(tag);el.className=cls;parent.append(el);return el;
 }
+// The short line stays readable while playing. Hover and assistive names include
+// input details that would otherwise compete with the current order on screen.
+const help:Record<string,[string,string]>={
+ 作業機:['1台を選択','空いている作業機を優先して選び、カメラを移動'],
+ 建築:['施設を選ぶ','施設と費用を一覧表示。選択後、地面を左クリックで配置'],
+ 施設:['強化・解体','施設の強化、電力優先度、集合地点、解体を管理'],
+ 生産:['機体を予約','工場を選び、作る機体と予約順を指定'],
+ 自動生産:['目標数指定','目標に足りない機体や専用資源を自動補充'],
+ 探索:['遺跡を調査','発見した遺跡を選び、作業機で調査'],
+ 移動:['地面を指定','目的地を左クリック。地面の右クリックでも移動。Shiftで予約'],
+ 採掘:['資源を指定','採掘する鉱床やエネルギー源を左クリック。Shiftで予約'],
+ 修理:['味方・施設','損傷した味方か施設を左クリック。Shiftで予約'],
+ 停止:['予約も解除','選択機体の行動を停止し、行動予約もすべて解除'],
+ 自動作業:['採集を再開','今の指示と予約を解除して自動採集に戻す'],
+ 攻撃:['敵を指定','攻撃対象の敵を左クリック。Shiftで予約'],
+ 偵察:['自動で探索','選択機体で自動偵察を開始。範囲は戦術で設定'],
+ 巡回:['右で指定','右クリックで折り返し地点を指定。Pで巡回モードを切り替え'],
+ 戦術:['姿勢・撤退','戦闘姿勢、偵察範囲、自動撤退の条件を設定'],
+ 拠点:['採集優先度','拠点の状態を確認し、採集優先度を設定'],
+ 研究:['技術・装備','技術を研究し、機種ごとの装備を設定'],
+ 司令官:['スキル','司令官のスキルを使用・強化'],
+ 部隊:['編成・予約','部隊を登録し、行動予約を管理'],
+ メニュー:['設定・図鑑','難易度、画質、音量、図鑑、統計、表示設定'],
+ 詳細:['操作・状態','ゲームの操作と文明の状態を確認']
+};
+function describe(b:HTMLButtonElement,name:string){
+ b.dataset.command=name;
+ b.title=name+' ｜ '+help[name][1];
+ b.setAttribute('aria-label',b.title);
+}
 function button(parent:HTMLElement,name:string,run:()=>void){
  const b=node('button','cmd',parent);b.innerHTML=icon(name)+'<span>'+name+'</span>';
+ describe(b,name);
+ node('small','',b).textContent=help[name][0];
  b.onclick=e=>{if(e.detail)b.blur();run();};return b;
 }
 export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string,HTMLElement[]>,action:(key:string)=>void){
@@ -66,7 +98,14 @@ export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string
  const wave=node('div','wave glass',app),nav=node('div','nav',app);
  const dock=node('div','dock glass',app),info=node('button','identity',dock);
  info.innerHTML='<div class="portrait"></div><strong></strong><small></small><meter min="0"></meter><em></em>';
+ info.title='詳細を開く';
+ hq.title='拠点の管理と採集優先度';
+ const readout=node('dl','readout',dock);
+ const fields=Array.from({length:4},()=>[node('dt','',readout),node('dd','',readout)]);
  const commands=node('div','commands',dock);
+ commands.setAttribute('role','group');commands.ariaLabel='選択中の命令';
+ const shortcuts=node('div','shortcuts',dock);
+ shortcuts.setAttribute('role','group');shortcuts.ariaLabel='すぐに建築';
  const hint=node('div','hint glass',app);hint.setAttribute('role','status');
  hint.hidden=true;
  const header=node('header','',drawer),tabs=node('div','tabs',drawer);
@@ -77,11 +116,13 @@ export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string
   if(name&&!current)opener=from instanceof HTMLElement?from:null;
   current=name;drawer.hidden=!name;drawer.dataset.page=name;
   drawer.setAttribute('aria-label',name);
-  for(const b of Array.from(nav.children))b.setAttribute('aria-pressed',String(b.textContent===name));
-  for(const b of Array.from(commands.children))if(sections.has(b.textContent??''))b.setAttribute('aria-pressed',String(b.textContent===name));
+  for(const b of Array.from(nav.querySelectorAll<HTMLButtonElement>('button')))b.setAttribute('aria-pressed',String(b.dataset.command===name));
+  for(const b of Array.from(commands.querySelectorAll<HTMLButtonElement>('button')))if(sections.has(b.dataset.command??''))b.setAttribute('aria-pressed',String(b.dataset.command===name));
   for(const [k,v] of sections)v.hidden=k!==name;
   for(const [k,b] of buttons)b.setAttribute('aria-pressed',String(k===name));
-  header.firstChild!.textContent=name;drawer.scrollTop=0;
+  header.firstChild!.textContent=name;
+  purpose.textContent=name?help[name][1]:'';
+  drawer.scrollTop=0;
   if(!name&&from&&drawer.contains(from))opener?.focus({preventScroll:true});
   if(name&&from?.matches(':focus-visible')&&!drawer.contains(from))focusFirst();
  }
@@ -90,17 +131,19 @@ export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string
   page?.querySelector<HTMLElement>('button:enabled,input:enabled')?.focus({preventScroll:true});
  }
  header.append(document.createElement('strong'));
+ const purpose=node('small','purpose',header);
  const close=node('button','close',header);close.textContent='×';close.ariaLabel='閉じる';close.onclick=()=>open();
  for(const [name,items] of Object.entries(pages)){
   const page=node('div','page',drawer);page.append(...items);sections.set(name,page);
   const tab=node('button','',tabs);
   tab.innerHTML=icon(name)+'<span>'+name+'</span>';
+  describe(tab,name);
   tab.onclick=e=>{open(name);if(!e.detail)focusFirst();};
   page.dataset.panel=name;
   buttons.set(name,tab);
  }
  for(const el of Array.from(drawer.children))if(el!==header&&el!==tabs&&el.parentElement===drawer&&!el.classList.contains('page'))sections.get('メニュー')!.append(el);
- for(const name of ['拠点','研究','部隊','メニュー'])button(nav,name,()=>open(current===name?'':name));
+ for(const name of ['拠点','研究','司令官','部隊','メニュー'])button(nav,name,()=>open(current===name?'':name));
  hq.onclick=()=>open('拠点');info.onclick=()=>open('詳細');open();
  const menu=sections.get('メニュー')!;
  const settings=node('div','display-settings',menu);
@@ -142,7 +185,12 @@ export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string
  });
  let last='',notice='',until=0;
  function message(text:string){notice=text;until=performance.now()+2700;}
- function update(values:(number|string)[],special:string,base:string,hp:number,max:number,raid:string,mode:string,title:string,status:string,health:number,total:number,prompt:string,active:string){
+ function update(values:(number|string)[],special:string,base:string,hp:number,max:number,raid:string,mode:string,title:string,status:string,health:number,total:number,prompt:string,active:string,facts:[string,string][]){
+  facts.forEach(([label,value],i)=>{
+   const [dt,dd]=fields[i];
+   if(dt.textContent!==label)dt.textContent=label;
+   if(dd.textContent!==value)dd.textContent=value;
+  });
   metrics.forEach((el,i)=>{
    const label=i===3?special:el.querySelector('span')!.textContent!;
    const b=el.querySelector('b')!;
@@ -158,15 +206,25 @@ export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string
    const meter=el.querySelector('meter')!;meter.max=Math.max(1,m);meter.value=n;meter.low=m*.3;meter.high=m*.6;meter.optimum=m;
   }
   if(mode!==last){
+   const focus=commands.contains(document.activeElement)?(document.activeElement as HTMLElement).dataset.command:null;
    last=mode;commands.replaceChildren();
    commands.classList.toggle('mixed',mode==='mixed');
    const keys=mode==='mixed'?['移動','攻撃','巡回','偵察','停止','採掘','建築','修理','自動作業','戦術']:mode==='worker'?['移動','採掘','建築','修理','停止','自動作業']:mode==='army'?['移動','攻撃','巡回','偵察','停止','戦術']:['作業機','建築','施設','生産','自動生産','探索'];
    info.querySelector('.portrait')!.innerHTML=icon(mode==='worker'?'車両':mode==='army'?'攻撃':'拠点');
-   for(const k of keys)button(commands,k,()=>{open();action(k);if(sections.has(k))open(k);});
+   for(const k of keys)button(commands,k,()=>{
+    const closing=k===current;
+    if(current)open();
+    action(k);
+    if(sections.has(k)&&!closing)open(k);
+   });
+   if(focus)(commands.querySelector<HTMLButtonElement>('[data-command="'+focus+'"]')??commands.querySelector('button'))?.focus({preventScroll:true});
   }
-  for(const b of Array.from(commands.children))b.setAttribute('aria-pressed',String(b.textContent===active||b.textContent===current));
+  for(const b of Array.from(commands.children) as HTMLButtonElement[]){
+   const pressed=String(b.dataset.command===active||b.dataset.command===current);
+   if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);
+  }
   const text=performance.now()<until?notice:current?'':prompt;
   hint.hidden=!text;if(hint.textContent!==text)hint.textContent=text;
  }
- return {open,message,update,showRoutes:()=>visible&&resume.hidden};
+ return {open,message,update,shortcuts,showRoutes:()=>visible&&resume.hidden};
 }
