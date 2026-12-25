@@ -10,6 +10,8 @@ with sync_playwright() as pw:
     def instrument(route):
         response = route.fetch()
         body = response.text().replace('20261220', str(seed))
+        if os.getenv('FAST_UI') and os.getenv('MODE') in ('hud-ui','escort-ui'):
+            body=body.replace('renderer.render(scene, camera);','if(started && !window.firstFrame){window.firstFrame=true;renderer.render(scene,camera);}')
         route.fulfill(response=response,body=body+'''
 window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,meshes,spawnUnit,notifications,updateFog,warnIncursion,world,combat,economy,enemyCivilizations,raids,siege,construction,production,defense,facilities,save:()=>autosave.step(30),discoverResources,syncEnemyBases,
  stop:()=>{speed=0;updateFog(1)}};
@@ -48,7 +50,10 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
         command('自動作業')
         assert page.evaluate('trial.economy.jobs.get([...trial.selected][0]).auto')
         command('建築')
-        page.get_by_label('建築の種類').select_option('turret')
+        assert page.locator('select,[role=combobox]').count()==0
+        palette=page.get_by_role('group',name='建築の種類')
+        assert palette.locator('button[data-key]').count()==13
+        palette.locator('[data-key=turret]').click()
         page.keyboard.press('Escape')
         assert page.locator('.controls').is_hidden()
         # Provide a completed factory while paused, then exercise the real production UI.
@@ -58,14 +63,14 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
         }""")
         command('拠点')
         tab('生産')
-        page.get_by_label('管理する施設').select_option(str(factory))
-        page.get_by_label('生産ユニット').select_option('worker')
-        page.get_by_text('選択施設で生産',exact=True).click()
+        page.locator(f'.sites [data-key="{factory}"]').click()
+        assert page.locator('.products [data-key=aircraft]').count()==0
+        page.locator('.products [data-key=worker]').click()
         assert page.evaluate('id=>trial.production.queues.get(id)?.length===1',factory)
         page.get_by_text('先頭生産取消',exact=True).click()
         assert page.evaluate('id=>!trial.production.queues.get(id)?.length',factory)
         tab('施設')
-        assert page.get_by_label('管理する施設').input_value()==str(factory)
+        assert page.locator('.sites [aria-pressed=true]').get_attribute('data-key')==str(factory)
         page.keyboard.press('Escape')
         command('メニュー')
         page.get_by_label('不透明度').fill('75')
@@ -86,8 +91,7 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
         }""")
         page.locator('.nav').get_by_text('部隊',exact=True).click()
         page.locator('.tabs').get_by_text('戦術',exact=True).click()
-        page.get_by_label('戦闘姿勢',exact=True).select_option('escort')
-        page.get_by_text('戦闘姿勢を適用',exact=True).evaluate('(b)=>b.click()')
+        page.locator('.stances [data-key=escort]').click()
         page.evaluate("""()=>{
           const input=trial.targetFields.get('worker');
           input.value='6';input.dispatchEvent(new Event('change'));
@@ -110,7 +114,10 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
         page.evaluate('trial.stop()')
         assert page.evaluate("""id=>trial.combat.stances.get(id)==='escort'&&trial.targetFields.get('worker').value==='6'&&trial.automation.workerReserve===40&&trial.automation.rebuild.enabled""",guard)
         assert not errors,errors
-        page.get_by_text('砲台再建待ち　鉱物 35 / 45（再建優先）',exact=True).wait_for(state='attached',timeout=10000)
+        page.locator('.nav').get_by_text('部隊',exact=True).click()
+        page.locator('.tabs').get_by_text('自動生産',exact=True).click()
+        page.get_by_text('砲台再建待ち　鉱物 35 / 45（再建優先）',exact=True).wait_for(state='visible')
+        assert not errors,errors
         print('UI and IndexedDB escort and pending turret restore OK')
         browser.close()
         sys.exit(0)

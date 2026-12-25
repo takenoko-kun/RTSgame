@@ -79,6 +79,8 @@ export function facility(kind:import('../core/construction').BuildingKind):T.Gro
  return root;
 }
 export function constructionVisual(root:T.Group,progress:number){
- const stages=root.userData.stages as T.Group[];
+ // Organic and crystal models put the four construction groups first.
+ // The health bar, upgrade parts and production lights are separate children.
+ const stages=(root.userData.stages??=root.children.slice(0,4)) as T.Object3D[];
  for(let i=0;i<stages.length;i++){const p=T.MathUtils.clamp(progress*4-i,0,1);stages[i].visible=p>0||i===0;stages[i].scale.y=Math.max(.05,p);}
 }

@@ -1,6 +1,12 @@
 import './hud.css';
 
 const shapes:Record<string,string>={
+ 司令官:'M3 6l5 5 4-8 4 8 5-5-2 12H5zM6 21h12',
+ 自動生産:'M3 11a9 9 0 0 1 16-5l2 3m0-6v6h-6m6 5a9 9 0 0 1-16 4l-2-3m0 6v-6h6M10 9l5 3-5 3z',
+ 施設:'M2 8l10-5 10 5-10 5zM2 13l10 5 10-5M2 18l10 5 10-5',
+ 戦術:'M3 6l9-4 9 4-1 9-8 7-8-7zM12 3v18',
+ 詳細:'M4 3h16v18H4zM8 8h8m-8 4h8m-8 4h5',
+ 探索:'M12 2a10 10 0 1 0 .1 0M8 16l2-6 6-2-2 6z',
  鉱物:'M2 14l4-8 8-3 7 7-1 7-9 4z M6 6l6 5 2-8m-2 8-1 10m1-10 9-1',
  エネルギー:'M14 2L4 14h7l-1 8 10-13h-7z',
  希少鉱石:'M12 2l6 6-1 9-5 5-6-6V8z M6 8h12m-6-6v20',
@@ -39,7 +45,7 @@ function icon(name:string){
  <circle cx="51" cy="61" r="6"/><circle cx="63" cy="56" r="6"/><circle cx="75" cy="50" r="6"/>
  </svg>`;
 
- const key=({部隊:'人口',司令部:'建築',施設:'建築',管理:'設定',詳細:'設定',作業機:'採掘',自動生産:'自動作業',戦術:'攻撃',探索:'偵察'} as Record<string,string>)[name]||name;
+ const key=({部隊:'人口',司令部:'建築',管理:'設定',作業機:'採掘'} as Record<string,string>)[name]||name;
  return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(shapes[key]||shapes.メニュー)+'"/></svg>';
 }
 function node<T extends keyof HTMLElementTagNameMap>(tag:T,cls:string,parent:HTMLElement){
@@ -47,7 +53,7 @@ function node<T extends keyof HTMLElementTagNameMap>(tag:T,cls:string,parent:HTM
 }
 function button(parent:HTMLElement,name:string,run:()=>void){
  const b=node('button','cmd',parent);b.innerHTML=icon(name)+'<span>'+name+'</span>';
- b.onclick=()=>{b.blur();run();};return b;
+ b.onclick=e=>{if(e.detail)b.blur();run();};return b;
 }
 export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string,HTMLElement[]>,action:(key:string)=>void){
  const bar=node('div','hud-bar glass',app);
@@ -61,22 +67,36 @@ export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string
  const dock=node('div','dock glass',app),info=node('button','identity',dock);
  info.innerHTML='<div class="portrait"></div><strong></strong><small></small><meter min="0"></meter><em></em>';
  const commands=node('div','commands',dock);
- const hint=node('div','hint glass',app);
+ const hint=node('div','hint glass',app);hint.setAttribute('role','status');
  hint.hidden=true;
  const header=node('header','',drawer),tabs=node('div','tabs',drawer);
  const buttons=new Map<string,HTMLButtonElement>(),sections=new Map<string,HTMLElement>();
- let current='';
+ let current='',opener:HTMLElement|null=null;
  function open(name=''){
-  current=name;drawer.hidden=!name;
+  const from=document.activeElement;
+  if(name&&!current)opener=from instanceof HTMLElement?from:null;
+  current=name;drawer.hidden=!name;drawer.dataset.page=name;
+  drawer.setAttribute('aria-label',name);
+  for(const b of Array.from(nav.children))b.setAttribute('aria-pressed',String(b.textContent===name));
+  for(const b of Array.from(commands.children))if(sections.has(b.textContent??''))b.setAttribute('aria-pressed',String(b.textContent===name));
   for(const [k,v] of sections)v.hidden=k!==name;
   for(const [k,b] of buttons)b.setAttribute('aria-pressed',String(k===name));
   header.firstChild!.textContent=name;drawer.scrollTop=0;
+  if(!name&&from&&drawer.contains(from))opener?.focus({preventScroll:true});
+  if(name&&from?.matches(':focus-visible')&&!drawer.contains(from))focusFirst();
+ }
+ function focusFirst(){
+  const page=sections.get(current);
+  page?.querySelector<HTMLElement>('button:enabled,input:enabled')?.focus({preventScroll:true});
  }
  header.append(document.createElement('strong'));
  const close=node('button','close',header);close.textContent='×';close.ariaLabel='閉じる';close.onclick=()=>open();
  for(const [name,items] of Object.entries(pages)){
   const page=node('div','page',drawer);page.append(...items);sections.set(name,page);
-  const tab=node('button','',tabs);tab.textContent=name;tab.onclick=()=>open(name);
+  const tab=node('button','',tabs);
+  tab.innerHTML=icon(name)+'<span>'+name+'</span>';
+  tab.onclick=e=>{open(name);if(!e.detail)focusFirst();};
+  page.dataset.panel=name;
   buttons.set(name,tab);
  }
  for(const el of Array.from(drawer.children))if(el!==header&&el!==tabs&&el.parentElement===drawer&&!el.classList.contains('page'))sections.get('メニュー')!.append(el);
@@ -116,7 +136,7 @@ export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string
  }
  view.onclick=()=>viewing(true);resume.onclick=()=>viewing(false);
  window.addEventListener('keydown',e=>{
-  if(app.querySelector('.title-screen'))return;
+  if(app.querySelector('.title-screen,.wiki-panel:not([hidden]),.statistics-panel:not([hidden])'))return;
   if(e.key==='F8'&&!e.repeat){e.preventDefault();viewing(resume.hidden);}
   if(e.key==='Escape'&&!resume.hidden)viewing(false);
  });
@@ -144,9 +164,9 @@ export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string
    info.querySelector('.portrait')!.innerHTML=icon(mode==='worker'?'車両':mode==='army'?'攻撃':'拠点');
    for(const k of keys)button(commands,k,()=>{open();action(k);if(sections.has(k))open(k);});
   }
-  for(const b of Array.from(commands.children))b.setAttribute('aria-pressed',String(b.textContent===active));
-  const text=performance.now()<until?notice:prompt;
-  hint.hidden=!text;hint.textContent=text;
+  for(const b of Array.from(commands.children))b.setAttribute('aria-pressed',String(b.textContent===active||b.textContent===current));
+  const text=performance.now()<until?notice:current?'':prompt;
+  hint.hidden=!text;if(hint.textContent!==text)hint.textContent=text;
  }
  return {open,message,update,showRoutes:()=>visible&&resume.hidden};
 }

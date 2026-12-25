@@ -1,10 +1,10 @@
 :root{--top:clamp(42px,5.7vh,60px);--dock:clamp(94px,16vh,164px);--map:min(21vw,26vh,250px);--line:#547287;--mint:#6dfff0;--plate:linear-gradient(155deg,#162b3afc,#08141ff7 75%);--gap:clamp(5px,.65vw,13px)}
 body{font-family:"Noto Sans JP","Yu Gothic",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .glass,.controls,.minimap,.tutorial-panel,.wiki-panel,.statistics-panel,.debug-panel{border:1px solid var(--line);border-radius:10px;background:var(--plate);box-shadow:inset 0 1px #ffffff16,0 4px 18px #0006;color:#f2f8ff}
-button,select,input{font:inherit;border:1px solid #506b80;border-radius:6px;background:#152937;color:#e6f3fc;min-width:0;padding:7px;accent-color:#56e6cf}
-button,select{cursor:pointer}button{background:linear-gradient(#203848,#10202d);font-weight:600}
+button,input{font:inherit;border:1px solid #506b80;border-radius:6px;background:#152937;color:#e6f3fc;min-width:0;padding:7px;accent-color:#56e6cf}
+button{cursor:pointer}button{background:linear-gradient(#203848,#10202d);font-weight:600}
 button:disabled{opacity:.46;cursor:default}
-button:enabled:hover,select:hover,button:focus-visible{border-color:var(--mint);color:var(--mint);background:#173944}
+button:enabled:hover,button:focus-visible{border-color:var(--mint);color:var(--mint);background:#173944}
 button[aria-pressed=true],.speeds button[aria-pressed=true]{background:linear-gradient(#11504f,#083436);box-shadow:inset 0 0 14px #23fff331;border-color:#47f3e6;color:var(--mint)}
 .glass,.nav{position:fixed;z-index:14}
 .glass svg,.cmd svg{width:1.5em;height:1.5em;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;flex:none}
@@ -41,9 +41,9 @@ meter::-webkit-meter-optimum-value{background:linear-gradient(#9dff97,#2bbd65)}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:10px 0 14px;border-bottom:1px solid var(--line);padding-bottom:12px}
 .tabs button{font-size:13px;padding:6px 1px}
 .page,.page>div,.page .targets,.page aside{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
-.page>*{max-width:100%}.page>div,.page>span,.page label,.page>select,.page aside,.page>section{width:100%}
+.page>*{max-width:100%}.page>div,.page>span,.page label,.page aside,.page>section{width:100%}
 .page label{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.page input[type=number]{width:6em}.page select,.page input{max-width:100%}
+.page input[type=number]{width:6em}.page input{max-width:100%}
 .page .base-panel,.page aside{position:static;max-height:none;pointer-events:auto}
 .base-panel div{width:100%}.page span{color:#b9d9e7;line-height:1.65}
 .page>span:empty{display:none}.page>.production-heading,.page>.civilization-heading{color:var(--mint)}
@@ -55,8 +55,8 @@ meter::-webkit-meter-optimum-value{background:linear-gradient(#9dff97,#2bbd65)}
 @media(max-width:560px){:root{--dock:122px;--map:76px}.commands{grid-template-columns:repeat(3,1fr)}.metric svg{width:11px}.metric{font-size:10px}.hud-bar{flex-wrap:wrap;height:54px;justify-content:space-around}.speeds{width:100%;justify-content:center}.speeds button{padding:1px 10px}.hq,.nav{top:57px}.wave{top:90px;max-width:70vw}.controls{top:120px;width:94vw}.dock{left:4px;display:grid;grid-template-columns:76px 1fr}.identity{position:absolute;width:76px;top:2px;left:0;display:block;height:39px;padding:0;text-align:center}.identity strong,.identity small{display:block}.identity em{display:none}.commands{grid-column:2}.tutorial-panel{top:120px;max-width:62vw}.minimap{z-index:15}.notice-panel{max-width:45vw}}
 .title-screen{background:radial-gradient(ellipse at 50% 25%,#22434d,#0a1823 68%);overflow:auto;padding:18px;gap:clamp(6px,1.6vh,14px)}
 .title-screen h1{font-weight:850;color:#e3fffa;text-shadow:0 4px 30px #60ebf33d}
-.title-screen button:first-of-type{background:#135657;border-color:#45d4c6;color:#dbfffa}
-@media(max-height:570px){.title-screen{justify-content:flex-start}.title-screen button,.title-screen select{padding:6px}}
+.title-screen>button:first-of-type{background:#135657;border-color:#45d4c6;color:#dbfffa}
+@media(max-height:570px){.title-screen{justify-content:flex-start}.title-screen>button{padding:6px}}
 #app{--hud-scale:1;--hud-opacity:1;--dock:calc(clamp(94px,16vh,164px) * var(--hud-scale));--map:calc(min(21vw,26vh,250px) * var(--hud-scale))}
 .glass,.nav,.minimap,.controls{opacity:var(--hud-opacity)}
 .controls:hover,.controls:focus-within{opacity:1}
