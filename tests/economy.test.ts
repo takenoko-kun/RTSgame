@@ -65,3 +65,24 @@ it.each([[99,20,10,0],[100,20,13,0],[120,7,7,0],[120,20,10,110]])(
   expect(d.remaining).toBe(remaining-load);
   expect(e.stock.mineral).toBe(100);
  });
+
+it.each([false,true])('checks the next retreat segment and retains cargo (boxed in: %s)',boxed=>{
+ const w=new World(),id=w.spawn({x:0,z:0},4,.8),enemy=w.spawn({x:15,z:0},0,1.36);
+ const e=new Economy(w,[],{x:0,z:2});e.register(id);
+ e.threats=new Map([[enemy,{team:2,hp:100,damage:20,range:10}]]);
+ const job=e.jobs.get(id)!;job.cargo=10;
+ e.step(.03);
+ const m=w.motions.get(id)!;
+ expect(m.target!.x).toBeLessThan(0);
+ // The final destination is safe, but a detour around an ally leads into range.
+ m.path=[{x:8,z:0},{...m.target!}];
+ if(boxed)for(const side of [-1,1])for(const axis of [0,1]){
+  w.spawn({x:axis?0:side*1.61,z:axis?side*1.61:0},0,.8);
+ }
+ e.step(.26);
+ if(boxed){expect(m.path).toHaveLength(0);expect(m.target).toBeNull();}
+ else expect(m.path[0].x).toBeLessThan(0);
+ expect(job.cargo).toBe(10);
+ e.manual(id);w.move(id,{x:8,z:0});e.step(.26);
+ expect(m.target).toEqual({x:8,z:0});
+});

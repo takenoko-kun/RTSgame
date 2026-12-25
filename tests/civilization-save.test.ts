@@ -78,3 +78,11 @@ it('checks ruin guard identifiers used by the raid limit',()=>{
    expect(validSnapshot({...p,ruins:new Map([['x',{guardians}]])})).toBe(false);
  }
 });
+
+it('round trips a temporary passing point and rejects corrupt waits',()=>{
+ const save=fixture('machine'),wait={other:2,dx:1,dz:0,time:4};
+ Object.assign(save.motions.get(1)!,{path:[{x:2,z:3,lane:true,wait}]});
+ expect(decodeSave(encodeSave(save),validSnapshot)).toEqual(save);
+ wait.time=Infinity;
+ expect(validSnapshot(save)).toBe(false);
+});

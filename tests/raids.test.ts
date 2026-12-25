@@ -84,3 +84,33 @@ describe('raid population',()=>{
   expect(r.pending.filter(k=>k==='heavy')).toHaveLength(2);
  });
 });
+
+it('delays only the opening march and scales with the first-wave clock',()=>{
+ const r=new Raids(()=>true,()=>4,()=>0);
+ expect(r.openingPatrol(false)).toBe(true);
+ for(let i=0;i<1349;i++)r.step(1/30);
+ expect(r.openingPatrol(false)).toBe(true);
+ r.step(1/30);
+ expect(r.openingPatrol(false)).toBe(false);
+ expect(r.wave).toBe(0);
+ expect(r.openingPatrol(true)).toBe(true);
+ r.step(15);
+ expect(r.openingPatrol(true)).toBe(false);
+ r.step(60);
+ expect(r.wave).toBe(1);
+ expect(r.openingPatrol(false)).toBe(false);
+ const fast=new Raids(()=>true,()=>4,()=>0);
+ fast.frequency=2;fast.step(22.5);
+ expect(fast.openingPatrol(false)).toBe(false);
+});
+
+it('keeps a lone heavy back for the first 30 seconds after an early contact',()=>{
+ let count=2;
+ const r=new Raids(()=>true,()=>4,()=>count);
+ r.step(29);
+ count=1;
+ expect(r.openingPatrol(true)).toBe(true);
+ r.step(1);
+ expect(r.openingPatrol(true)).toBe(false);
+ expect(r.remaining).toBe(90);
+});

@@ -161,10 +161,41 @@ export class Economy {
    const last=this.flightProgress.get(j);
    const stalled=this.fleeing.has(j)&&last&&distance(last,p)<.15&&m.target;
    this.flightProgress.set(j,{...p});
+   // A route around a friendly can lead back towards the guns even if
+   // the endpoint is safe. Check the actual next leg after each replan.
+   const next=m.path[0];
+   const unsafe=!!next&&this.fleeing.has(j)&&nearby.some(t=>{
+    const dx=next.x-p.x,dz=next.z-p.z;
+    const along=(t.position.x-p.x)*dx+(t.position.z-p.z)*dz;
+    if(along<=0)return false;
+    const u=Math.min(1,along/(dx*dx+dz*dz));
+    return Math.hypot(p.x+u*dx-t.position.x,p.z+u*dz-t.position.z)
+      <Math.min(t.range+5,distance(p,t.position)-.25);
+   });
    const blocked=m.target&&this.fleeing.has(j)&&!this.world.segment(p,m.target,this.world.radii.get(id)!);
+   const clearance=(q:Position)=>nearby.reduce((n,t)=>Math.min(n,distance(q,t.position)-t.range),Infinity);
+   if(unsafe){
+    // Prefer a short unobstructed exit to a long detour. If boxed in,
+    // keep the cargo and reconsider once the adjacent space clears.
+    const dock=this.nearestDock(p),limit=Math.max(22,distance(p,dock));
+    let best=clearance(p),exit:Position|undefined;
+    for(const length of [5,2,1]){
+     for(let i=0;i<16;i++){
+      const a=i*Math.PI/8;
+      const q={x:p.x+length*Math.cos(a),z:p.z+length*Math.sin(a)};
+      const score=clearance(q);
+      if(score<=best||distance(q,dock)>limit||!this.world.canStepTo(id,q))continue;
+      best=score;exit=q;
+     }
+     if(exit)break;
+    }
+    m.path=[];m.target=null;
+    if(exit)this.world.move(id,exit);
+    this.fleeing.set(j,3);j.phase='idle';j.timer=0;
+    continue;
+   }
    if(crossfire||stalled||blocked||distance(danger,this.dock)<14){
     // Rank short, directly reachable exits by the smallest clearance to any weapon.
-    const clearance=(point:Position)=>nearby.reduce((min,t)=>Math.min(min,distance(point,t.position)-t.range),Infinity);
     const dock=this.nearestDock(p),limit=Math.max(22,distance(p,dock));
     const radius=this.world.radii.get(id)!;
     let goal:Position|undefined,score=clearance(p);

@@ -2,7 +2,12 @@ import {MinHeap} from './min-heap';
 export type Entity = number;
 export interface Position { x:number; z:number }
 export interface Obstacle { x:number; z:number; halfX:number; halfZ:number }
-export interface Motion { speed:number; target:Position|null; path:Position[] }
+// Only temporary passing points carry metadata. Older saves contain plain coordinates.
+interface Waypoint extends Position {
+ lane?:true;
+ wait?:{other:Entity;dx:number;dz:number;time:number};
+}
+export interface Motion { speed:number; target:Position|null; path:Waypoint[] }
 const OBSTACLE_INDEX_MIN=16;
 const neighbors:readonly (readonly [number,number])[]=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const dist=(a:Position,b:Position)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -152,7 +157,26 @@ export class World {
    }
    range=dist(start,goal);
   }
-  if(!this.free(id,goal,goal))return;
+  this.blocker=undefined;
+  if(!this.free(id,goal,goal)){
+   // If both destinations are inside moving vehicles, no route can end
+   // there yet. Let one vehicle clear the other's path before retrying.
+   const blocker=this.blocker,other=blocker===undefined?undefined:this.motions.get(blocker);
+   if(blocker===undefined||!other?.target||range>16)return;
+   const q=this.positions.get(blocker)!,r=this.radii.get(id)!;
+   const spacing=r+this.radii.get(blocker)!;
+   const d=dist(q,start);
+   if(d<1e-6||d>spacing+1||dist(other.target,start)>spacing*2)return;
+   const dx=(start.x-q.x)/d,dz=(start.z-q.z)/d;
+   const side=Math.min(6,spacing+.4);
+   for(const sign of [1,-1]){
+    const p={x:start.x+dx*.5+dz*side*sign,z:start.z+dz*.5-dx*side*sign};
+    if(!this.free(id,start,p))continue;
+    if(!this.flying.has(id)&&!this.segment(p,m.path[0],r))continue;
+    m.path.unshift({...p,lane:true});return;
+   }
+   return;
+  }
   this.searches--;
   type Node={p:Position;cost:number;score:number;parent?:Node};
   const open=new MinHeap<Node>((a,b)=>a.score-b.score);
@@ -187,6 +211,69 @@ export class World {
    }
   }
   watch.misses++;
+ }
+ // Prepare the passing side before opposing columns make contact. The lane
+ // exists only on the current path; it never changes the requested endpoint.
+ private readonly checked=new WeakMap<Motion,Position>();
+ // At a one-vehicle bottleneck the lower ID pulls into an open shoulder.
+ // Waiting belongs to this one waypoint, so new orders cancel it immediately.
+ private yieldAtMouth(id:Entity,m:Motion,p:Position,other:Entity,dx:number,dz:number,first:number){
+  if(id>=other)return;
+  const radius=this.radii.get(id)!,width=radius+this.radii.get(other)!+.3;
+  const step=Math.max(.4,radius*.5);
+  for(let t=Math.min(first,4*radius);t>=-2*radius;t-=step){
+   const join={x:p.x+t*dx,z:p.z+t*dz};
+   for(const sign of [1,-1]){
+    const bay={x:join.x-sign*width*dz,z:join.z+sign*width*dx};
+    if(!this.free(id,p,bay)||!this.segment(bay,join,radius)||!this.segment(join,m.target!,radius))continue;
+    const time=Math.min(12,2+dist(p,this.positions.get(other)!)/this.motions.get(other)!.speed);
+    m.path.unshift({...bay,lane:true},{...join,lane:true,wait:{other,dx,dz,time}});
+    return;
+   }
+  }
+ }
+ private preparePass(id:Entity,m:Motion,p:Position){
+  const goal=m.target!;
+  this.checked.set(m,goal);
+  if(m.path.length!==1||!m.speed)return;
+  const r=this.radii.get(id)!,length=dist(p,goal);
+  // Reserve broad lanes only for crossings with enough room to merge back.
+  if(r<=0||length<12*r||length>64)return;
+  const dx=(goal.x-p.x)/length,dz=(goal.z-p.z)/length;
+  const air=this.flying.has(id);
+  let first=Infinity,last=-Infinity,left=0,right=0;
+  let oncoming:Entity|undefined,nearest=Infinity;
+  const width=Math.min(24,20*r);
+  let scanned=0;
+  for(const other of this.near(p,goal,width,air)){
+   if(++scanned>96)return;
+   if(other===id)continue;
+   const om=this.motions.get(other);
+   if(!om?.target||!om.speed)continue;
+   const q=this.positions.get(other)!;
+   const x=q.x-p.x,z=q.z-p.z,along=x*dx+z*dz,across=z*dx-x*dz;
+   if(along<=0||Math.abs(across)>width)continue;
+   const ux=om.target.x-q.x,uz=om.target.z-q.z;
+   const run=-(ux*dx+uz*dz);
+   if(run<12*this.radii.get(other)!||Math.abs(uz*dx-ux*dz)>.12*run)continue;
+   const meeting=along*m.speed/(m.speed+om.speed);
+   const pad=Math.max(r,this.radii.get(other)!)+.12;
+   if(meeting<pad||meeting+pad>=length||along-meeting+pad>=run)continue;
+   if(Math.abs(across)<r+this.radii.get(other)!&&along<nearest){
+    nearest=along;oncoming=other;
+   }
+   first=Math.min(first,meeting-pad);last=Math.max(last,meeting+pad);
+   left=Math.min(left,across-pad);right=Math.max(right,across+pad);
+  }
+  if(oncoming===undefined)return;
+  const offset=(right-left)*.5;
+  const onLane=(t:number)=>({x:p.x+dx*t-dz*offset,z:p.z+dz*t+dx*offset});
+  const a=onLane(first),b=onLane(last);
+  if(!air&&(!this.segment(p,a,r)||!this.segment(a,b,r)||!this.segment(b,goal,r))){
+   this.yieldAtMouth(id,m,p,oncoming,dx,dz,first);return;
+  }
+  if(air&&[a,b].some(q=>Math.max(Math.abs(q.x),Math.abs(q.z))>this.limit-r))return;
+  m.path.unshift({...a,lane:true},{...b,lane:true});
  }
  private blocker?:Entity;
  private slide(id:Entity,p:Position,q:Position,goal:Position,dx:number,dz:number,step:number){
@@ -230,11 +317,27 @@ export class World {
   this.searches=3;this.nodesLeft=640;
   let active=false,groundActive=false;for(const [id,m] of this.motions)if(m.target){active=true;if(!this.flying.has(id)){groundActive=true;break;}}if(!active)return;
   for(const id of this.cells.keys())if(!this.positions.has(id))this.unindex(id);this.maxRadius=0;this.maxAirRadius=0;for(const [id,p] of this.positions){this.index(id,p);const r=this.radii.get(id)??0;if(this.flying.has(id))this.maxAirRadius=Math.max(this.maxAirRadius,r);else this.maxRadius=Math.max(this.maxRadius,r);}this.indexed=true;
-  try{const next:Position={x:0,z:0},q:Position={x:0,z:0};const advance=()=>{for(const [id,m] of this.motions){if(!m.target)continue;const p=this.positions.get(id);if(!p)continue;let travel=m.speed*dt;
+  try{const next:Position={x:0,z:0},q:Position={x:0,z:0};const advance=()=>{
+   let budget=128;
+   for(const [id,m] of this.motions){
+    if(!m.target||this.checked.get(m)===m.target)continue;
+    const p=this.positions.get(id);
+    if(p)this.preparePass(id,m,p);
+    if(!--budget)break;
+   }
+   for(const [id,m] of this.motions){if(!m.target)continue;const p=this.positions.get(id);if(!p)continue;let travel=m.speed*dt;
    while(m.path.length&&travel>0){const goal=m.path[0],d=dist(p,goal);if(d<1e-8){m.path.shift();continue;}
+    const wait=goal.wait;
+    if(wait){
+     const other=this.positions.get(wait.other);
+     wait.time-=dt;
+     if(other&&wait.time>0&&this.motions.get(wait.other)?.target&&
+        (other.x-goal.x)*wait.dx+(other.z-goal.z)*wait.dz>-(this.radii.get(id)!+this.radii.get(wait.other)!))break;
+     delete goal.wait;
+    }
     const step=Math.min(travel,d),inv=1/d,dx=(goal.x-p.x)*inv,dz=(goal.z-p.z)*inv;
     next.x=p.x+dx*step;next.z=p.z+dz*step;
-    if(m.path.length>1&&d<2.5&&dist(p,m.path[1])<40&&this.free(id,p,m.path[1])){m.path.shift();continue;}
+    if(m.path.length>1&&!goal.lane&&d<2.5&&dist(p,m.path[1])<40&&this.free(id,p,m.path[1])){m.path.shift();continue;}
     this.blocker=undefined;
     if(this.free(id,p,next)){p.x=next.x;p.z=next.z;this.index(id,p);travel-=step;if(step>=d-1e-8)m.path.shift();}
     else {this.slide(id,p,q,goal,dx,dz,step);this.bypass(id,m,p);break;}

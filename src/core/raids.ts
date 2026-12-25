@@ -41,6 +41,14 @@ export function raidPopulation(
 export class Raids {
  frequency=1;
  remaining=120;wave=0;pending:Raider[]=[];
+ // Only delay the advance without a visible target. Reuse the saved first-wave clock.
+ openingPatrol(heavy:boolean){
+  if(this.wave!==0)return false;
+  // Send the light patrol first. If it has already been lost, the lone
+  // heavy can respond after the initial grace period instead of waiting.
+  const threshold=heavy?(this.enemyCount()===1?90:60):75;
+  return this.remaining>threshold+1e-9;
+ }
  constructor(readonly spawn:(kind:Raider)=>boolean,readonly friendlyCount:()=>number,readonly enemyCount:()=>number){}
  resetAfterRebuild(){
   this.pending=[];

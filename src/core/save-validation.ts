@@ -5,6 +5,12 @@ import type {Kind} from '../render/machines';
 const kinds=new Set(['worker','light','heavy','commander','scout','walker','artillery','aircraft','drone','enemyHQ']);
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object';
+function validWaypoint(v:unknown){
+ if(!object(v)||!finite(v.x)||!finite(v.z)||(v.lane!==undefined&&v.lane!==true))return false;
+ const wait=v.wait;
+ return wait===undefined||(v.lane===true&&object(wait)&&finite(wait.other)&&Number.isSafeInteger(wait.other)&&wait.other>0&&
+  finite(wait.time)&&wait.time>0&&wait.time<=12&&finite(wait.dx)&&finite(wait.dz)&&Math.abs(Math.hypot(wait.dx,wait.dz)-1)<1e-6);
+}
 export function validSnapshot(value:unknown):boolean{
  if(!object(value))return false;const p=value;
  if(!finite(p.seed)||!finite(p.elapsed)||p.elapsed<0||(p.civilization!==undefined&&!isCivilization(p.civilization)))return false;
@@ -58,7 +64,7 @@ export function validSnapshot(value:unknown):boolean{
       (a.via!==undefined&&(!finite(a.via?.x)||!finite(a.via?.z))))return false;
  }
  const seen=new Set<number>();for(const entry of p.unitKinds){if(!Array.isArray(entry)||!Number.isSafeInteger(entry[0])||!kinds.has(entry[1])||seen.has(entry[0])||!p.positions.has(entry[0]))return false;seen.add(entry[0]);}
- for(const [id,q] of p.positions){const f=p.fighters.get(id),m=p.motions.get(id),r=p.radii.get(id);if(!Number.isSafeInteger(id)||id<=0||!seen.has(id)||!q||!finite(q.x)||!finite(q.z)||!f||!finite(f.hp)||!finite(f.maxHp)||f.hp<=0||f.maxHp<=0||f.hp>f.maxHp||!m||!finite(m.speed)||m.speed<0||!Array.isArray(m.path)||!m.path.every((v:unknown)=>object(v)&&finite(v.x)&&finite(v.z))||!finite(r)||r<0)return false;}
+ for(const [id,q] of p.positions){const f=p.fighters.get(id),m=p.motions.get(id),r=p.radii.get(id);if(!Number.isSafeInteger(id)||id<=0||!seen.has(id)||!q||!finite(q.x)||!finite(q.z)||!f||!finite(f.hp)||!finite(f.maxHp)||f.hp<=0||f.maxHp<=0||f.hp>f.maxHp||!m||!finite(m.speed)||m.speed<0||!Array.isArray(m.path)||!m.path.every(validWaypoint)||!finite(r)||r<0)return false;}
  return true;
 }
 export function restoredFlight(c:Civilization,units:Iterable<[number,string]>,fighters:Map<number,{team:number}>){const ids=new Set<number>();for(const [id,kind] of units){const f=fighters.get(id);if(f&&kind!=='enemyHQ'&&movementProfile(c,kind as Kind,f.team)==='air')ids.add(id);}return ids;}

@@ -137,7 +137,7 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
         assert not errors,errors
         browser.close()
         sys.exit(0)
-    tick="""([mode,seconds,guardLimit,rebuild,replay,solo,maintenance])=>{
+    tick="""([mode,seconds,guardLimit,rebuild,replay,solo,maintenance,traceFrom])=>{
       const {world:w,combat:c,economy:m,raids:r,siege:s,enemyCivilizations:e,construction:b,production:p,defense:d,facilities:f}=trial;
       // Keep the old simulation until the start of the seed 77 delivery stall.
       const detour=m.clearReturnLane,soloRoute=m.detourSolo;
@@ -198,8 +198,11 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
       const destroyed=[],damageSite=b.damage.bind(b);
       b.damage=(id,amount)=>{const site=b.sites.get(id),ok=damageSite(id,amount);if(ok&&!b.sites.has(id))destroyed.push([time,site.kind,site.position,m.stock.mineral]);return ok};
       let repairCost=0;const nextTurrets=[0,0,0],vehicleLosses=[],impacts=[],finalTurrets=[0,0,0],contacts=[],health=[],lastTurrets=[0,0,0],hqHits=[],lateTurrets=[0,0,0],turretSeconds=[0,0,0],ledger=[],waves=[],log=[],losses=[],damage=c.onDamage;
-      let time=0;
+      let time=0,frame=0;
+      const early=[],sample=p=>p?[+p.x.toFixed(2),+p.z.toFixed(2)]:null;
       c.onDamage=(a,id,h,t)=>{
+        if(traceFrom>=0&&frame>=traceFrom&&frame<traceFrom+600&&m.jobs.has(id))
+          early.push(['damage',frame,a,id,h,c.fighters.get(id)?.hp,sample(w.positions.get(a)),sample(w.positions.get(id))]);
         if(c.fighters.get(id)?.hp===0&&c.fighters.get(id).team===1&&meshes.get(id)?.userData.kind==='light'){
           const pos=w.positions.get(id);
           vehicleLosses.push([time,r.wave,id,c.stances.get(id),Math.round(pos.x),Math.round(pos.z),m.stock.mineral]);
@@ -253,7 +256,18 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
           const source=[...c.fighters].find(([,u])=>u.team===2)[0];
           for(const [id,u] of c.fighters)if(u.team===1)c.damageUnit(source,id,1e6);
         }
-        time=Math.floor(n/30);w.step(dt);m.step(dt);
+        frame=n;time=Math.floor(n/30);w.step(dt);m.step(dt);
+        if(traceFrom>=0&&n>=traceFrom&&n<traceFrom+600&&n%15===0){
+          for(const [id,job] of m.jobs){
+            const motion=w.motions.get(id);
+            early.push(['worker',n,id,sample(w.positions.get(id)),job.phase,job.auto,
+              sample(motion?.target),sample(motion?.path[0]),c.fighters.get(id)?.hp]);
+          }
+          for(const [id,unit] of c.fighters)if(unit.team!==1&&unit.damage){
+            const p=w.positions.get(id);
+            if(p&&Math.hypot(p.x,p.z)<32)early.push(['enemy',n,id,sample(p),unit.range,unit.damage,c.aim.get(id)]);
+          }
+        }
         for(const [id,j] of m.jobs)if(j.cargo&&j.kind==='mineral'&&!sources.has(id))sources.set(id,j.deposit);
         const prev=r.wave;r.step(dt);
         if(prev!==r.wave){
@@ -297,7 +311,7 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
         if(!s.headquarters.hp)break;
       }
       const mines=m.deposits.filter(v=>v.kind==='mineral'&&v.remaining&&m.canMine(v)).map(v=>[v.id,Math.round(v.position.x),Math.round(v.position.z),v.remaining]).sort((a,b)=>Math.hypot(a[1],a[2])-Math.hypot(b[1],b[2])).slice(0,3);
-      return {nextTurrets,vehicleLosses,impacts,finalTurrets,repairCost,contacts,health,lastTurrets,hqHits,lateTurrets,turretSeconds,purchases,waits,rebuilt,destroyed,ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
+      return {early,nextTurrets,vehicleLosses,impacts,finalTurrets,repairCost,contacts,health,lastTurrets,hqHits,lateTurrets,turretSeconds,purchases,waits,rebuilt,destroyed,ledger,guardSeconds,patrol,turretHealth:f.completed.filter(a=>a.kind==="turret").map(a=>a.hp),initial,external,mined,spent,exhausted,after,balance:m.stock.mineral,mines,trace,heavyWaves,waves,losses,workers:m.jobs.size,log,peak,shots,queued,sites:f.completed.map(a=>a.kind),q:[...p.queues.values()].flat().length};
     }"""
     mode=os.getenv('MODE','build')
     assert mode in ("build","bare","loss","mine","build-old","mine-old","pair","mixed","late","escape","managed","guarded","bare-population","build-population","pair-population")
@@ -310,7 +324,17 @@ window.trial={repair,raiderIds,ruins,selected,targetFields,automation,escort,mes
     solo=os.getenv("REPLAY_SOLO")=="1"
     if solo: assert not replay and mode=="guarded" and seed==77 and guardLimit==2 and rebuild and seconds>=5460
     maintenance=os.getenv("MAINTENANCE","1" if seconds>=6660 else "0")=="1"
-    result=page.evaluate(tick,[mode,seconds,guardLimit,rebuild,replay,solo,maintenance])
+    trace_from=int(os.getenv("TRACE_FROM","0" if os.getenv("TRACE_OPENING")=="1" else "-1"))
+    result=page.evaluate(tick,[mode,seconds,guardLimit,rebuild,replay,solo,maintenance,trace_from*30])
+    if result['early']:
+        print('Worker trace (frames at 30 Hz)',result['early'],flush=True)
+    del result['early']
+    if os.getenv("CHECK_OPENING")=="1":
+        assert seconds>=20 and not any(t<20 for t,*_ in result["losses"]),result["losses"]
+        if mode=="guarded" and seconds==720:
+            end=result["log"][-1]
+            assert end[:3]==[720,5,1000] and end[5]==0,end
+            assert result["workers"]>=5 and result["mined"]>=500,result["ledger"]
     print(seed,mode,result,flush=True)
     assert result["initial"]+result["mined"]-result["spent"]==result["balance"]
     for _,income,cost,stock,_,_ in result["ledger"]:

@@ -86,16 +86,28 @@ export class Combat {
    return false;
  }
  raidGoal:(id:Entity)=>Position|undefined=()=>undefined;
- chaseEnemies(dt:number){this.aiTime+=dt;if(this.aiTime<.5)return;this.aiTime=0;for(const [id,f] of this.fighters){if(!f.damage)continue;if(this.manualMoves.has(id)){if(this.world.motions.get(id)?.target)continue;this.manualMoves.delete(id);const pos=this.world.positions.get(id);if(pos)this.homes.set(id,{...pos});}const stance=this.stances.get(id)??(f.team===2?'aggressive':'hold');const order=this.orders.get(id);if(order===undefined&&(stance==='hold'||stance==='escort'||stance==='passive'))continue;const p=this.world.positions.get(id);if(!p)continue;const home=this.homes.get(id);let best=order===undefined?576:Infinity,target:Position|undefined;for(const [other,g] of this.candidates(p,24,order)){if(g.team===f.team||(order!==undefined&&other!==order))continue;const q=this.world.positions.get(other);if(!q)continue;if(order===undefined&&stance==='defensive'&&home&&(q.x-home.x)**2+(q.z-home.z)**2>324)continue;const dx=q.x-p.x,dz=q.z-p.z,d=dx*dx+dz*dz;if(d<best&&this.canHit(f,other)){best=d;target=q;}}if(!target){this.orders.delete(id);
+ chaseEnemies(dt:number){this.aiTime+=dt;if(this.aiTime<.5)return;this.aiTime=0;for(const [id,f] of this.fighters){if(!f.damage)continue;if(this.manualMoves.has(id)){if(this.world.motions.get(id)?.target)continue;this.manualMoves.delete(id);const pos=this.world.positions.get(id);if(pos)this.homes.set(id,{...pos});}const stance=this.stances.get(id)??(f.team===2?'aggressive':'hold');const order=this.orders.get(id);if(order===undefined&&(stance==='hold'||stance==='escort'||stance==='passive'))continue;const p=this.world.positions.get(id);if(!p)continue;const home=this.homes.get(id);let best=order===undefined?576:Infinity,target:Position|undefined,targetAir=false;for(const [other,g] of this.candidates(p,24,order)){if(g.team===f.team||(order!==undefined&&other!==order))continue;const q=this.world.positions.get(other);if(!q)continue;if(order===undefined&&stance==='defensive'&&home&&(q.x-home.x)**2+(q.z-home.z)**2>324)continue;const dx=q.x-p.x,dz=q.z-p.z,d=dx*dx+dz*dz;if(d<best&&this.canHit(f,other)){best=d;target=q;targetAir=this.world.flying.has(other);}}if(!target){this.orders.delete(id);
  if(f.team===2&&stance==='aggressive'&&order===undefined&&!this.world.motions.get(id)?.target){
   const goal=this.raidGoal(id);
   if(goal&&Math.hypot(p.x-goal.x,p.z-goal.z)>f.range)this.world.move(id,goal);
  }
- if(stance==='defensive'&&home&&(p.x-home.x)**2+(p.z-home.z)**2>1)this.world.move(id,home);continue;}const m=this.world.motions.get(id)!;if(best<=f.range*f.range&&(f.artillery||this.world.flying.has(id)||this.world.segment(p,target,0))){m.target=null;m.path=[];continue;}if(order!==undefined&&f.team>=3){
+ if(stance==='defensive'&&home&&(p.x-home.x)**2+(p.z-home.z)**2>1)this.world.move(id,home);continue;}const m=this.world.motions.get(id)!;if(best<=f.range*f.range&&(f.artillery||targetAir||this.world.flying.has(id)||this.world.segment(p,target,0))){m.target=null;m.path=[];continue;}if(order!==undefined&&f.team>=3){
    const hq=this.fighters.get(order);
    if(hq&&hq.team>=3&&hq.armor==='structure'&&this.flank(id,f,order,p,target))continue;
  }
- const a=Math.atan2(p.z-target.z,p.x-target.x);for(let i=0;i<8;i++){const angle=a+i*Math.PI/4;const goal={x:target.x+Math.cos(angle)*f.range*.75,z:target.z+Math.sin(angle)*f.range*.75};if(m.target&&m.path.length&&m.target.x===goal.x&&m.target.z===goal.z&&m.speed>0&&this.reusablePath(id,p,m.path))break;this.world.move(id,goal);if(m.target)break;}}}
+ // A raider behind a cliff can reach its preferred firing point without
+ // ever seeing the target. Try the other angles before committing to a path.
+ const directFire=f.team===2&&!f.artillery&&!targetAir&&!this.world.flying.has(id);
+ const a=Math.atan2(p.z-target.z,p.x-target.x);
+ for(let i=0;i<8;i++){
+  const angle=a+i*Math.PI/4;
+  const goal={x:target.x+Math.cos(angle)*f.range*.75,z:target.z+Math.sin(angle)*f.range*.75};
+  if(directFire&&!this.world.segment(goal,target,0))continue;
+  if(m.target&&m.path.length&&m.target.x===goal.x&&m.target.z===goal.z&&m.speed>0&&this.reusablePath(id,p,m.path))break;
+  this.world.move(id,goal);
+  if(m.target)break;
+ }
+ }}
  constructor(readonly world:World,readonly onDeath:(id:Entity)=>void=()=>{}){
    world.expeditionOrder=id=>{
      const order=this.orders.get(id);

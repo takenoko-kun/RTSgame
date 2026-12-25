@@ -98,6 +98,16 @@ export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string
  }
  slider('UIサイズ',80,115,'--hud-scale');
  slider('不透明度',55,100,'--hud-opacity');
+ const routes=node('button','route-toggle',settings);
+ let visible=true;
+ function setRoutes(on:boolean){
+  visible=on;
+  routes.setAttribute('aria-pressed',String(on));
+  routes.textContent='移動経路 '+(on?'ON':'OFF');
+ }
+ routes.onclick=()=>setRoutes(!visible);setRoutes(true);
+ const legend=node('small','route-legend',settings);
+ legend.textContent='水色の実線と丸は移動経路と目的地、黄色の点線と番号は予約順です。最大32体まで表示します。';
  const view=node('button','',settings);
  view.textContent='鑑賞モード（F8）';
  const resume=node('button','return-ui',app);resume.textContent='UIを表示（Esc）';resume.hidden=true;
@@ -138,5 +148,5 @@ export function createHud(app:HTMLElement,drawer:HTMLElement,pages:Record<string
   const text=performance.now()<until?notice:prompt;
   hint.hidden=!text;hint.textContent=text;
  }
- return {open,message,update};
+ return {open,message,update,showRoutes:()=>visible&&resume.hidden};
 }
