@@ -5,6 +5,42 @@ const cellSize=8;
 // A worker (diameter 1.6) can pass between parked units.
 const gap=1.7;
 
+// A single unit has no formation spacing. Keep the destination between the
+// unit and the click on both axes, even if the click is closer than a diameter.
+function singleGoal(world:World,id:Entity,goal:Position,r:number,air:boolean,unreserved:(p:Position)=>boolean){
+ const start=world.positions.get(id)!;
+ const fits=(p:Position)=>(air||world.clear(p,r+.01))&&unreserved(p);
+ if(fits(goal))return goal;
+
+ // Search outwards from the click, then refine the first free edge. Fine
+ // local steps avoid skipping gaps. Bound the work on very long orders.
+ function approach(x:number,z:number){
+  const dx=x-goal.x,dz=z-goal.z,length=Math.hypot(dx,dz);
+  if(!length)return;
+  const at=(d:number)=>({x:goal.x+dx*(d/length),z:goal.z+dz*(d/length)});
+  let lo=0;
+  while(lo<length){
+   let hi=Math.min(length,lo<16?lo+.25:lo*2);
+   if(!fits(at(hi))){lo=hi;continue;}
+   for(let i=0;i<24&&hi-lo>.0001;i++){
+    const mid=(hi+lo)/2;
+    if(fits(at(mid)))hi=mid;else lo=mid;
+   }
+   return at(hi);
+  }
+ }
+ let best=approach(start.x,start.z);
+ if(!air&&!world.clear(goal,r+.01)){
+  // On a long wall, allow motion along its near face even when the unit
+  // already touches it. Don't round a corner just to get a closer slot.
+  const distance=(p:Position)=>Math.hypot(p.x-goal.x,p.z-goal.z);
+  for(const p of [approach(start.x,goal.z),approach(goal.x,start.z)]){
+   if(p&&(!best||distance(p)<distance(best))&&world.canStepTo(id,p))best=p;
+  }
+ }
+ if(best&&Math.hypot(best.x-start.x,best.z-start.z)>.0001)return best;
+}
+
 // One-shot parking spaces for a command, not a formation maintained during travel.
 export function distribute(world:World,ids:readonly Entity[],center:Position){
  const result=new Map<Entity,Position>();
@@ -43,6 +79,13 @@ export function distribute(world:World,ids:readonly Entity[],center:Position){
   }
   world.withObstacleGrid(()=>{
    for(const [r,units] of [...groups].sort(([a],[b])=>a-b)){
+    const limit=world.limit-r-(air?0:.01);
+    const cx=Math.max(-limit,Math.min(limit,center.x)),cz=Math.max(-limit,Math.min(limit,center.z));
+    if(selected.size===1){
+     const id=units[0],goal=singleGoal(world,id,{x:cx,z:cz},r,air,p=>visit(p,r,false));
+     if(goal)result.set(id,goal);
+     continue;
+    }
     // A coarse grid can put the only large vehicle on the far side of the
     // group. Sample more finely and prefer the same side of walls as the click.
     const solo=units.length===1&&groups.size>1&&r>=2&&selected.size<=48;
@@ -50,8 +93,6 @@ export function distribute(world:World,ids:readonly Entity[],center:Position){
     const slots:Position[]=[],spacing=solo?1:2*r+gap;
     let best:Position|undefined,score=Infinity;
     const vx=center.x-world.positions.get(units[0])!.x,vz=center.z-world.positions.get(units[0])!.z;
-    const limit=world.limit-r-(air?0:.01);
-    const cx=Math.max(-limit,Math.min(limit,center.x)),cz=Math.max(-limit,Math.min(limit,center.z));
     function offer(x:number,z:number){
      if(slots.length===units.length)return;
      const p={x:cx+x*spacing,z:cz+z*spacing};

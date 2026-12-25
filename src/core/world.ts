@@ -116,11 +116,29 @@ export class World {
    }
   }return null;
  }
- planMove(id:Entity,target:Position):Position[]|null{
+ planMove(id:Entity,target:Position,preferForward=false):Position[]|null{
   const p=this.positions.get(id),r=this.radii.get(id);
   if(!p||r===undefined||!Number.isFinite(target.x)||!Number.isFinite(target.z))return null;
-  if(!this.flying.has(id))return this.route(p,target,r);
-  return Math.abs(target.x)<=this.limit-r&&Math.abs(target.z)<=this.limit-r?[{...target}]:null;
+  if(this.flying.has(id))return Math.abs(target.x)<=this.limit-r&&Math.abs(target.z)<=this.limit-r?[{...target}]:null;
+  const path=this.route(p,target,r);
+  if(!preferForward||!path||path.length<2)return path;
+  // A 2 m grid waypoint can point away from a short click around a corner.
+  // Try the actual padded corner only when the route would start backwards.
+  const dx=target.x-p.x,dz=target.z-p.z;
+  const first=path.find(q=>q.x!==p.x||q.z!==p.z);
+  if(!first||(first.x-p.x)*dx+(first.z-p.z)*dz>=0)return path;
+  const left=Math.min(p.x,target.x),right=Math.max(p.x,target.x);
+  const top=Math.min(p.z,target.z),bottom=Math.max(p.z,target.z);
+  for(const o of this.obstaclesNear(left-r,right+r,top-r,bottom+r)){
+   for(const sign of [-1,1]){
+    const x=o.x+sign*Math.sign(dx)*(o.halfX+r+.01);
+    const z=o.z-sign*Math.sign(dz)*(o.halfZ+r+.01);
+    if(x<left||x>right||z<top||z>bottom)continue;
+    const corner={x,z};
+    if(this.canStepTo(id,corner)&&this.segment(corner,target,r))return [corner,{...target}];
+   }
+  }
+  return path;
  }
  move(id:Entity,target:Position):void {
   const m=this.motions.get(id);

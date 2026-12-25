@@ -714,7 +714,7 @@ function issueMove(ids:number[],point:{x:number;z:number},queued:boolean,patrol=
   for(const [id,p] of slots){
    if(queued){if(orders.append(id,p))accepted++;continue;}
    if(patrol){halt(id);if(orders.patrol(id,p))accepted++;continue;}
-   const path=world.planMove(id,p);
+   const path=world.planMove(id,p,ids.length===1);
    if(!path)continue;
    halt(id);
    const m=world.motions.get(id)!;
@@ -722,6 +722,21 @@ function issueMove(ids:number[],point:{x:number;z:number},queued:boolean,patrol=
   }
  });
  if(accepted)tutorial.observe('move');
+ if(!queued&&!patrol&&ids.length===1){
+  const id=ids[0],goal=slots.get(id);
+  // A blocked replacement click must not leave the old route running.
+  if(!accepted){
+   halt(id);
+   ui.message(goal?'経路が見つからないため停止しました':'これ以上近づけないため停止しました');
+   return;
+  }
+  if(goal&&Math.hypot(goal.x-point.x,goal.z-point.z)>.01){
+   const landmark=economy.jobs.has(id)&&obstacleAt(point);
+   ui.message(landmark&&fog.state(landmark.x,landmark.z)>0
+    ?landmark.name+'は障害物です。採掘できないため手前まで移動します'
+    :'指定地点に入れないため、手前まで移動します');
+  }
+ }
  if(accepted<ids.length)ui.message((ids.length-accepted)+'体に'+(queued?'移動を予約できません':'移動先を確保できません'));
 }
 function issueAttack(target:number,queued:boolean){
