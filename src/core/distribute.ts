@@ -1,16 +1,19 @@
 import type {Entity,Position,World} from './world';
 
 type Disc=Position & {r:number};
+type Occupied=(disc:Disc)=>void;
 const cellSize=8;
 // A worker (diameter 1.6) can pass between parked units.
 const gap=1.7;
 
-// A single unit has no formation spacing. Keep the destination between the
-// unit and the click on both axes, even if the click is closer than a diameter.
-function singleGoal(world:World,id:Entity,goal:Position,r:number,air:boolean,unreserved:(p:Position)=>boolean){
+// A single unit has no formation spacing. Keep progress towards the
+// click even if the click is closer than a diameter.
+function singleGoal(world:World,id:Entity,goal:Position,r:number,air:boolean,unreserved:(p:Position,onHit?:Occupied)=>boolean){
  const start=world.positions.get(id)!;
  const fits=(p:Position)=>(air||world.clear(p,r+.01))&&unreserved(p);
- if(fits(goal))return goal;
+ let blocker:Disc|undefined;
+ const clear=air||world.clear(goal,r+.01);
+ if(clear&&unreserved(goal,q=>{blocker=q;}))return goal;
 
  // Search outwards from the click, then refine the first free edge. Fine
  // local steps avoid skipping gaps. Bound the work on very long orders.
@@ -30,10 +33,26 @@ function singleGoal(world:World,id:Entity,goal:Position,r:number,air:boolean,unr
   }
  }
  let best=approach(start.x,start.z);
- if(!air&&!world.clear(goal,r+.01)){
+ const distance=(p:Position)=>Math.hypot(p.x-goal.x,p.z-goal.z);
+ if(blocker){
+  // A line ending inside another hull can meet it at the start, even
+  // with room on either flank. Project onto its rim and check both sides.
+  const q=blocker,dx=goal.x-q.x,dz=goal.z-q.z;
+  const angle=Math.atan2(dz,dx),radius=r+q.r+.0001;
+  const error=distance(best??start);
+  if(Math.hypot(dx,dz)>.0001&&dx*(start.x-q.x)+dz*(start.z-q.z)>=0)for(let i=0;i<25;i++){
+   const a=angle+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/24;
+   const p={x:q.x+radius*Math.cos(a),z:q.z+radius*Math.sin(a)};
+   const d=distance(p);
+   if(d+.01>=error)break;
+   if((p.x-q.x)*(start.x-q.x)+(p.z-q.z)*(start.z-q.z)<0)continue;
+   if(!fits(p)||(air&&Math.max(Math.abs(p.x),Math.abs(p.z))>world.limit-r)||(!air&&!world.segment(start,p,r)))continue;
+   best=p;break;
+  }
+ }
+ if(!clear){
   // On a long wall, allow motion along its near face even when the unit
   // already touches it. Don't round a corner just to get a closer slot.
-  const distance=(p:Position)=>Math.hypot(p.x-goal.x,p.z-goal.z);
   for(const p of [approach(start.x,goal.z),approach(goal.x,start.z)]){
    if(p&&(!best||distance(p)<distance(best))&&world.canStepTo(id,p))best=p;
   }
@@ -56,7 +75,7 @@ export function distribute(world:World,ids:readonly Entity[],center:Position){
   }
   if(!groups.size)continue;
   const cells=new Map<number,Map<number,Disc[]>>();
-  function visit(p:Position,r:number,add:boolean){
+  function visit(p:Position,r:number,add:boolean,onHit?:Occupied){
    const x0=Math.floor((p.x-r)/cellSize),x1=Math.floor((p.x+r)/cellSize);
    const z0=Math.floor((p.z-r)/cellSize),z1=Math.floor((p.z+r)/cellSize);
    for(let x=x0;x<=x1;x++){
@@ -67,7 +86,7 @@ export function distribute(world:World,ids:readonly Entity[],center:Position){
       if(!row.has(z))row.set(z,[]);
       row.get(z)!.push({x:p.x,z:p.z,r});
      }else for(const q of row.get(z)??[]){
-      if((p.x-q.x)**2+(p.z-q.z)**2<(r+q.r)**2-1e-8)return false;
+      if((p.x-q.x)**2+(p.z-q.z)**2<(r+q.r)**2-1e-8){onHit?.(q);return false;}
      }
     }
    }
@@ -82,13 +101,13 @@ export function distribute(world:World,ids:readonly Entity[],center:Position){
     const limit=world.limit-r-(air?0:.01);
     const cx=Math.max(-limit,Math.min(limit,center.x)),cz=Math.max(-limit,Math.min(limit,center.z));
     if(selected.size===1){
-     const id=units[0],goal=singleGoal(world,id,{x:cx,z:cz},r,air,p=>visit(p,r,false));
+     const id=units[0],goal=singleGoal(world,id,{x:cx,z:cz},r,air,(p,onHit)=>visit(p,r,false,onHit));
      if(goal)result.set(id,goal);
      continue;
     }
     // A coarse grid can put the only large vehicle on the far side of the
     // group. Sample more finely and prefer the same side of walls as the click.
-    const solo=units.length===1&&groups.size>1&&r>=2&&selected.size<=48;
+    const solo=units.length===1&&groups.size>1&&r>=1.5&&selected.size<=48;
     const onObstacle=solo&&!air&&!world.clear(center,.01);
     const slots:Position[]=[],spacing=solo?1:2*r+gap;
     let best:Position|undefined,score=Infinity;
@@ -101,8 +120,11 @@ export function distribute(world:World,ids:readonly Entity[],center:Position){
       const start=world.positions.get(units[0])!;
       // Inside an obstacle, prefer an approach from the vehicle's side.
       const blocked=!air&&(onObstacle?!world.segment(start,p,r):!world.segment(center,p,0));
+      // One extra slot of distance is preferable to parking a heavy
+      // vehicle in the far exit of a crowded passage.
+      const detour=!air&&!onObstacle&&!world.segment(start,p,r);
       const cost=Math.hypot(x,z)+(onObstacle ? .6 : .15)*Math.hypot(start.x-p.x,start.z-p.z)
-       +(blocked?(onObstacle?12:4):0);
+       +(detour?1:0)+(blocked?(onObstacle?12:4):0);
       if(cost<score){score=cost;best=p;}
      }else{slots.push(p);visit(p,r+gap,true);}
     }

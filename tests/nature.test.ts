@@ -9,8 +9,8 @@ import {depositAt,natureInfo,obstacleAt,groundPoint} from '../src/render/nature-
 import {FogOverlay} from '../src/render/fog';
 import {Terrain} from '../src/render/terrain';
 
-it('keeps original footprints but draws three distinct continuous silhouettes',()=>{
-  expect(landmarks.map(o=>[o.x,o.z,o.halfX,o.halfZ])).toEqual([[0,-13,7,2],[15,4,3,5],[-16,5,3,4]]);
+it('draws the three reduced silhouettes beyond the starting area',()=>{
+  expect(landmarks.map(o=>[o.x,o.z,o.halfX,o.halfZ])).toEqual([[0,-22,4,1.2],[26,7,1.8,3],[-26,5,1.8,2.4]]);
   const sizes=new Set<number>();
   const fog=new Fog();
   for(const o of landmarks){
@@ -76,10 +76,10 @@ it('keeps flat picking under the tree canopy for arbitrary camera angles',()=>{
     const camera=new T.OrthographicCamera(-20,20,12,-12,.1,200);
     camera.position.set(26*Math.sin(yaw),45,26*Math.cos(yaw));
     camera.lookAt(0,0,0);camera.updateMatrixWorld();
-    const v=new T.Vector3(-16,0,5).project(camera),ray=new T.Raycaster();
+    const v=new T.Vector3(-26,0,5).project(camera),ray=new T.Raycaster();
     ray.setFromCamera(new T.Vector2(v.x,v.y),camera);
     const p=groundPoint(ray)!;
-    expect(p.x).toBeCloseTo(-16);expect(p.z).toBeCloseTo(5);
+    expect(p.x).toBeCloseTo(-26);expect(p.z).toBeCloseTo(5);
     expect(obstacleAt(p)?.kind).toBe('grove');
   }
 });

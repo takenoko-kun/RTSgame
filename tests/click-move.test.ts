@@ -41,7 +41,7 @@ it('moves right on a short click beside a friendly vehicle, even during a previo
 it('approaches the near face of the ridge, then slides along it instead of backing away',()=>{
  const w=new World([ridge]),id=w.spawn({x:0,z:-6},tank.speed,tank.radius);
  const first=advance(w,id,{x:0,z:-10.5});
- expect(first.z).toBeCloseTo(-8.91,3);
+ expect(first.z).toBeCloseTo(-11+tank.radius+.01,3);
  expect(first.x).toBe(0);
  const second=advance(w,id,{x:4,z:-13});
  expect(second.x).toBeCloseTo(4,3);
@@ -93,11 +93,12 @@ it('keeps legal clicks exact, including over terrain in the air and near map edg
 });
 
 it('turns around the southeast corner of the cliff without stepping away first',()=>{
- const w=new World([cliff]),id=w.spawn({x:19.27,z:11.35},tank.speed,tank.radius);
- const click={x:20.72,z:8.05},path=w.planMove(id,click,true)!;
+ const x=cliff.x+cliff.halfX+tank.radius,z=cliff.z+cliff.halfZ+tank.radius;
+ const w=new World([cliff]),id=w.spawn({x:x-.81,z:z+.27},tank.speed,tank.radius);
+ const click={x:x+.64,z:z-3.03},path=w.planMove(id,click,true)!;
  expect(path).toHaveLength(2);
- expect(path[0].x).toBeCloseTo(20.09);
- expect(path[0].z).toBeCloseTo(11.09);
+ expect(path[0].x).toBeCloseTo(x+.01);
+ expect(path[0].z).toBeCloseTo(z+.01);
  Object.assign(w.motions.get(id)!,{target:click,path});
  const p=w.positions.get(id)!;
  for(let i=0;i<60;i++){

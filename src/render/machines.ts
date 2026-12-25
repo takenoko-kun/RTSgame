@@ -1,6 +1,17 @@
 import * as T from 'three';
 export type Kind='worker'|'light'|'heavy'|'commander'|'scout'|'walker'|'artillery'|'aircraft'|'drone';
-export const stats:Record<Kind,{radius:number,speed:number,label:string,scale:number}>={drone:{radius:.96,speed:7,label:'支援ドローン',scale:.6},aircraft:{radius:1.6,speed:11,label:'航空戦闘機',scale:1},artillery:{radius:2.24,speed:2.8,label:'長距離砲撃車',scale:1.4},walker:{radius:1.6,speed:4.8,label:'多脚型戦闘機',scale:1},scout:{radius:.64,speed:9,label:'高速偵察車',scale:.4},worker:{radius:.8,speed:4,label:'万能作業機',scale:.5},light:{radius:1.36,speed:6,label:'軽装甲戦闘車',scale:.85},heavy:{radius:2.08,speed:3,label:'重装甲戦車',scale:1.3},commander:{radius:3.44,speed:2.5,label:'大型指揮官機',scale:2.15}};
+// Collision, selection and visual scale all use the same footprint.
+// Original model scales also give the conversion for non-mechanical rigs.
+function unit(label:string,speed:number,radius:number,originalRadius=radius){
+ return {label,speed,radius,scale:radius/1.6,modelRatio:radius/originalRadius};
+}
+export const stats:Record<Kind,ReturnType<typeof unit>>={
+ worker:unit('万能作業機',4,.8),scout:unit('高速偵察車',9,.64),
+ light:unit('軽装甲戦闘車',6,1.2,1.36),heavy:unit('重装甲戦車',3,1.52,2.08),
+ commander:unit('大型指揮官機',2.5,2.16,3.44),artillery:unit('長距離砲撃車',2.8,1.76,2.24),
+ walker:unit('多脚型戦闘機',4.8,1.44,1.6),aircraft:unit('航空戦闘機',11,1.6),
+ drone:unit('支援ドローン',7,.96)
+};
 const mat=(color:number,metalness=.45)=>new T.MeshStandardMaterial({color,metalness,roughness:.65});
 const steel=mat(0x8299a6),edge=mat(0xb2c3cb),dark=mat(0x293842),rubber=mat(0x20282b,.1),yellow=mat(0xc9a13b),glow=new T.MeshStandardMaterial({color:0x72e4ef,emissive:0x237c8b,emissiveIntensity:1.4});
 const geometries=new Map<string,T.BufferGeometry>();

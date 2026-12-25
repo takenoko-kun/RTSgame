@@ -21,6 +21,13 @@ with sync_playwright() as pw:
           get id(){return this.unit('heavy')},
           get position(){return world.positions.get(this.id)},
           get target(){return world.motions.get(this.id).target},
+          nearCommander(){
+            this.place(3.25,-8.1);
+            for(const [kind,x,z] of [['commander',6.5,-3.63],['worker',8,-10.1]]){
+              const id=this.unit(kind);halt(id);Object.assign(world.positions.get(id),{x,z});
+              const g=meshes.get(id);g.position.set(x,0,z);g.updateMatrixWorld(true);
+            }
+          },
           get queued(){return orders.queues.get(this.id)?.length||0},
           place(x,z,angle=0,k=.65){
             speed=0;quality.auto=false;quality.level=0;applyQuality();
@@ -69,34 +76,45 @@ with sync_playwright() as pw:
         ev('qa.tick(30)')
         assert ev('!qa.target&&qa.position.x>8')
         print('yaw',90*i,'near ally',ev('qa.position'))
-    ev('qa.place(0,-6)')
-    click(0,-10.5)
+    # Anchor the right click between a worker and a commander, as in the report.
+    ev('qa.nearCommander()')
+    click(7.85,-7.6)
+    ev('qa.tick(80)')
+    assert ev('!qa.target&&Math.hypot(qa.position.x-7.85,qa.position.z+7.6)<.01'),ev('qa.position')
+    print('between worker and commander',ev('qa.position'))
+    ev('qa.nearCommander()')
+    click(7.85,-6.3)
+    ev('qa.tick(100)')
+    assert ev('!qa.target&&qa.position.x>7.6&&Math.hypot(qa.position.x-6.5,qa.position.z+3.63)>=3.68-1e-6')
+    print('commander flank',ev('qa.position'))
+    ev('qa.place(0,-16.5)')
+    click(0,-21.2)
     goal=ev('qa.target')
-    assert goal and abs(goal['z']+8.91)<.001,goal
+    assert goal and abs(goal['z']+19.27)<.001,goal
     ev('qa.tick(45)')
-    assert ev('!qa.target&&qa.position.z<-8.9')
+    assert ev('!qa.target&&qa.position.z<-19.26')
     # Supersede a southbound order when already flush with the north wall.
-    click(0,-5)
-    assert ev('qa.target.z>-6')
-    click(0,-10.5)
+    click(0,-16)
+    assert ev('qa.target.z>-17')
+    click(0,-21.2)
     ev('qa.tick(10)')
-    assert ev('!qa.target&&qa.position.z<-8.9'),ev('qa.position')
+    assert ev('!qa.target&&qa.position.z<-19.26'),ev('qa.position')
     page.locator('.hint').filter(has_text='停止しました').wait_for()
-    click(4,-13)
+    click(3.2,-22)
     ev('qa.tick(50)')
-    assert ev('!qa.target&&qa.position.x>3.9&&qa.position.z<-8.9')
+    assert ev('!qa.target&&qa.position.x>3.1&&qa.position.z<-19.26')
     print('ridge and re-click',ev('qa.position'))
     ev('qa.place(9,-6)')
     click(10,-2)
     ev('qa.tick(10)')
     assert ev('qa.position.z>-6')
     print('cliff and ally',ev('qa.position'))
-    ev('qa.place(19.27,11.35)')
-    click(20.72,8.05)
+    ev('qa.place(28.51,11.79)')
+    click(29.96,8.49)
     ev('qa.tick(1)')
-    assert ev('qa.position.x>19.27&&qa.position.z<11.35'),ev('qa.position')
+    assert ev('qa.position.x>28.51&&qa.position.z<11.79'),ev('qa.position')
     ev('qa.tick(60)')
-    assert ev('!qa.target&&Math.abs(qa.position.z-8.05)<.01')
+    assert ev('!qa.target&&Math.abs(qa.position.z-8.49)<.01')
     print('around corner',ev('qa.position'))
     # Repeat with the real game loop running, including automatic combat.
     ev('qa.place(6.8,-5.4)')

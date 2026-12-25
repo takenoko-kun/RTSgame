@@ -21,6 +21,7 @@ export function validSnapshot(value:unknown):boolean{
  for(const site of p.ruins.values()){
    if(!Array.isArray(site?.guardians)||site.guardians.some((id:unknown)=>!Number.isSafeInteger(id)||Number(id)<=0))return false;
  }
+ if(p.openingLandmarks!==undefined&&(!Array.isArray(p.openingLandmarks)||p.openingLandmarks.some(k=>!['ridge','mesa','grove'].includes(k))))return false;
  const depositIds=new Set<number>();
  for(const d of p.deposits){
    if(!d||!Number.isSafeInteger(d.id)||d.id<=0||depositIds.has(d.id)||

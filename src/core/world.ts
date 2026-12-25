@@ -126,7 +126,7 @@ export class World {
   // Try the actual padded corner only when the route would start backwards.
   const dx=target.x-p.x,dz=target.z-p.z;
   const first=path.find(q=>q.x!==p.x||q.z!==p.z);
-  if(!first||(first.x-p.x)*dx+(first.z-p.z)*dz>=0)return path;
+  if(!first||!dx||!dz||((first.x-p.x)*dx>=0&&(first.z-p.z)*dz>=0))return path;
   const left=Math.min(p.x,target.x),right=Math.max(p.x,target.x);
   const top=Math.min(p.z,target.z),bottom=Math.max(p.z,target.z);
   for(const o of this.obstaclesNear(left-r,right+r,top-r,bottom+r)){

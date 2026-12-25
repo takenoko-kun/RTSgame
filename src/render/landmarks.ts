@@ -2,12 +2,8 @@ import * as T from 'three';
 import type {Deposit} from '../core/economy';
 import {Facets,contact,luminous,ring,shade,stream,tau,type Point,type Ring} from './nature-geometry';
 
-export const landmarks=[
-  {kind:'ridge',name:'苔むした岩壁',x:0,z:-13,halfX:7,halfZ:2},
-  {kind:'mesa',name:'赤砂岩の崖',x:15,z:4,halfX:3,halfZ:5},
-  {kind:'grove',name:'針葉樹の森',x:-16,z:5,halfX:3,halfZ:4}
-] as const;
-type Landmark=typeof landmarks[number];
+import type {Landmark} from '../core/opening';
+export {landmarks} from '../core/opening';
 export const depositStyles={
   mineral:{label:'鉱物',color:'#72c9ff'},
   energy:{label:'エネルギー',color:'#51f3d2'},
@@ -135,8 +131,11 @@ export function makeLandmark(o:Landmark){
       b.stem([x+.08,1.37,z],[x+.13,1.73,z],.1,.04,0xf3a03d);
     }
   }
-  b.perimeter(o.halfX,o.halfZ,o.kind==='mesa');
-  g.add(b.mesh());
+  const [rx,rz]=o.kind==='ridge'?[7,2]:o.kind==='mesa'?[3,5]:[3,4];
+  b.perimeter(rx,rz,o.kind==='mesa');
+  const body=b.mesh();
+  body.scale.set(o.halfX/rx,.72,o.halfZ/rz);
+  g.add(body);
   return g;
 }
 
